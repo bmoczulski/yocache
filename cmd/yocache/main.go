@@ -76,6 +76,7 @@ func main() {
 	hashEquivMode := flag.String("hash-equivalence", "on", "hash-equivalence `mode`: on (only advertise unihashes whose sstate archive is stored here), off (no hash-equivalence listeners), only (hash equivalence without checking archives; all blob requests are refused)")
 	dataDir := flag.String("data-dir", "var", "root directory for all persistent state: operational database, blob stores, and audit logs")
 	quotaStr := flag.String("quota", "0", "total storage quota for all blob stores (e.g. 500MiB, 10GB); 0 means unlimited")
+	metricsOn := flag.Bool("metrics", true, "serve Prometheus metrics at GET /metrics")
 	buildStatsTTL := flag.Duration("build-stats-ttl", 30*24*time.Hour, "how long to retain per-build download stats before garbage collection (Go duration syntax, e.g. 720h)")
 	var evictPolicies []string
 	flag.Func("evict", "eviction `policy` to enable (lru, lru-sstate); repeat to chain policies in order", func(v string) error {
@@ -304,6 +305,16 @@ func main() {
 	ver := buildVersionInfo()
 	log.Info("yocache version", "version", ver.Version, "revision", ver.Revision, "modified", ver.Modified)
 
+	// Prometheus metrics; see metrics.go for where each family comes from.
+	// Wired into the ledgers here, before any request can record an entry.
+	var met *metrics
+	if *metricsOn {
+		met = newMetrics(ver)
+		ledger.observeWith(met)
+		accessLog.observeWith(met)
+		met.register(newInventoryCollector(inv, store, qt))
+	}
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -312,6 +323,9 @@ func main() {
 	mux.HandleFunc("GET /version", versionHandler(ver))
 	mux.HandleFunc("GET /api/stats", statsHandler(inv, store, log))
 	mux.HandleFunc("GET /api/build-stats/{buildname}", buildStatsHandler(inv, log))
+	if met != nil {
+		mux.Handle("GET /metrics", met.handler())
+	}
 
 	// Hash-equivalence server. Spoken over WebSocket on this same port — point
 	// a build at it with BB_HASHSERVE = "ws://host:6768/hashequiv" — and,
@@ -320,6 +334,7 @@ func main() {
 	// in-memory) store.
 	log.Info("hash equivalence", "mode", *hashEquivMode)
 	he := newHashEquiv(store, log, ledger)
+	he.metrics = met
 	if *hashEquivMode != "off" {
 		mux.HandleFunc("/hashequiv", he.handle)
 	}
@@ -476,7 +491,7 @@ func main() {
 		log.Error("gzhttp wrapper init", "err", err)
 		os.Exit(1)
 	}
-	compressed := withForwardedClient(trusted, gzWrap(mux))
+	compressed := met.instrumentHTTP(mux, withForwardedClient(trusted, gzWrap(mux)))
 	if len(trusted) > 0 {
 		log.Info("trusting X-Forwarded-For from reverse proxies", "proxies", fmt.Sprint(trusted))
 	}

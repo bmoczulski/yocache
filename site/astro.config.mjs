@@ -57,6 +57,7 @@ export default defineConfig({
 				{ label: 'Behind a reverse proxy', slug: 'reverse-proxy' },
 				{ label: 'Server configuration', slug: 'server-configuration' },
 				{ label: 'Client configuration', slug: 'client-configuration' },
+				{ label: 'Metrics and Grafana', slug: 'metrics' },
 				{ label: 'FAQ', slug: 'faq' },
 			],
 		}),

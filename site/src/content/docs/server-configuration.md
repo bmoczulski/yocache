@@ -28,6 +28,7 @@ which wins over the compiled-in default.
 | `--block-recipe` | `YOCACHE_BLOCK_RECIPE` | *(none)* | Recipe name whose artifacts the cache should refuse to store or serve — an escape hatch for a recipe known to produce broken sstate. Repeat the flag (or comma-separate the env var) to block more. Never affects source downloads. |
 | `--trusted-proxy` | `YOCACHE_TRUSTED_PROXY` | *(none)* | Address or CIDR of a reverse proxy in front of YoCache, e.g. `10.0.0.5` or `10.0.0.0/24`. For requests from it, the client address in YoCache's log lines is taken from its `X-Forwarded-For` header rather than being the proxy's own address. Repeat the flag (or comma-separate the env var) for more. Only list your own proxies: the header is otherwise ignored, because any client can send it. See [Behind a reverse proxy](../reverse-proxy/#client-addresses-in-logs). |
 | `--build-stats-ttl` | `YOCACHE_BUILD_STATS_TTL` | `720h` (30 days) | How long to retain per-build download statistics. |
+| `--metrics` | `YOCACHE_METRICS` | `true` | Serve [Prometheus metrics](../metrics/) at `GET /metrics`. Set to `false` to turn the endpoint off. |
 
 </div>
 
@@ -59,6 +60,11 @@ counted once it finishes. Statistics are held in memory and start from zero on
 server restart; they are separate from the persistent cache inventory at
 `/api/stats`. The `reset-stats` command is not supported. The
 [web dashboard](#web-dashboard) shows them too, asking `/hashequiv` itself.
+
+## Prometheus metrics
+
+`GET /metrics` serves Prometheus metrics for Grafana and alerting; see
+[Metrics and Grafana](../metrics/) for what's exposed and a scrape config.
 
 ## Web dashboard
 

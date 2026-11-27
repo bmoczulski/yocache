@@ -26,6 +26,23 @@ type Ledger struct {
 	done chan struct{}
 	f    *os.File
 	log  *slog.Logger
+	obs  ledgerObserver
+}
+
+// ledgerObserver is told about every entry a Ledger records, with its typed
+// details struct, whether or not the entry makes it to the file. It is how
+// /metrics counts artifact and hash-equivalence events without a second call
+// next to every Record* call (see metrics.observeLedger).
+type ledgerObserver interface {
+	observeLedger(details any)
+}
+
+// observeWith makes o see every entry recorded from now on. Call before the
+// server starts handling requests.
+func (l *Ledger) observeWith(o ledgerObserver) {
+	if l != nil {
+		l.obs = o
+	}
 }
 
 // ledgerEntry is the on-wire shape of every ledger line.
@@ -106,10 +123,14 @@ func (l *Ledger) marshalDetails(v any) json.RawMessage {
 	return b
 }
 
-// record is the single path every Record* method takes.
+// record is the single path every Record* method takes: it tells the
+// observer, if any, then writes the entry.
 func (l *Ledger) record(typ, buildID string, details any) {
 	if l == nil {
 		return
+	}
+	if l.obs != nil {
+		l.obs.observeLedger(details)
 	}
 	l.write(ledgerEntry{
 		Ts:      time.Now().UTC(),

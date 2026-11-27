@@ -27,6 +27,10 @@ WebSocket on port 6768**:
     sstate recipe count, cumulative size per category), computed live from the
     inventory DB. Same data backs the "cache inventory" log line at startup;
     both are built by [stats.go](cmd/yocache/stats.go).
+  - `GET /metrics` — Prometheus exposition ([metrics.go](cmd/yocache/metrics.go)).
+    No metric calls inside handlers: HTTP metrics are middleware, artifact
+    counters observe `Ledger.record`, store gauges are read from the inventory
+    at scrape time. Keep labels to small fixed sets (no path/recipe/machine).
   - `POST /api/build-report` — decodes-and-logs one JSON telemetry payload per
     bitbake event (no persistence yet; proves the round trip and shows payload
     shape). The Go `buildReport` struct in [main.go](cmd/yocache/main.go)
@@ -269,6 +273,7 @@ missing: `./goreleaser check` or `./goreleaser release --snapshot --clean`).
   [server-configuration.md](site/src/content/docs/server-configuration.md),
   new/changed bitbake variables in
   [client-configuration.md](site/src/content/docs/client-configuration.md),
+  new/changed metrics in [metrics.md](site/src/content/docs/metrics.md),
   and anything that changes an answer already given in
   [faq.md](site/src/content/docs/faq.md) or the setup snippet in
   [getting-started.md](site/src/content/docs/getting-started.md). Unlike the

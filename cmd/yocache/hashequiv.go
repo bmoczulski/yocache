@@ -102,7 +102,15 @@ type hashEquiv struct {
 	log      *slog.Logger
 	ledger   *Ledger
 	stats    hashEquivRequestStats
+	metrics  *metrics // optional; nil records nothing
 	commands map[string]heqCommand
+}
+
+// sample records one request's handling time, both for bitbake's get-stats
+// (h.stats) and, per command, for /metrics.
+func (h *hashEquiv) sample(command string, elapsed time.Duration) {
+	h.stats.add(elapsed.Seconds())
+	h.metrics.observeHashEquiv(command, elapsed.Seconds())
 }
 
 func newHashEquiv(store *hashEquivStore, log *slog.Logger, ledger *Ledger) *hashEquiv {
@@ -247,10 +255,10 @@ func (h *hashEquiv) serve(c heqTransport, remote string) error {
 // key, mirroring bb.asyncrpc's dispatch_message.
 func (h *hashEquiv) dispatch(c heqTransport, msg map[string]json.RawMessage) error {
 	if _, ok := msg["get-stream"]; ok {
-		return h.handleStream(c, h.lookupStream)
+		return h.handleStream(c, "get-stream", h.lookupStream)
 	}
 	if _, ok := msg["exists-stream"]; ok {
-		return h.handleStream(c, h.existsStream)
+		return h.handleStream(c, "exists-stream", h.existsStream)
 	}
 	for cmd, raw := range msg {
 		handler, ok := h.commands[cmd]
@@ -263,7 +271,7 @@ func (h *hashEquiv) dispatch(c heqTransport, msg map[string]json.RawMessage) err
 		// handler, and asyncrpc writes the response after dispatch returns.
 		started := time.Now()
 		reply := handler(raw)
-		h.stats.add(time.Since(started).Seconds())
+		h.sample(cmd, time.Since(started))
 		return c.sendMessage(reply)
 	}
 
@@ -304,7 +312,7 @@ func (h *hashEquiv) handleGetStats(json.RawMessage) any {
 // handleStream mirrors bb.asyncrpc._stream_handler: ack with a JSON-quoted "ok"
 // (the client reads it as a message), then for each raw line send fn(line) as a
 // raw frame, until "END" (or an empty line / close), then a raw "ok" ack.
-func (h *hashEquiv) handleStream(c heqTransport, fn func(string) string) error {
+func (h *hashEquiv) handleStream(c heqTransport, command string, fn func(string) string) error {
 	if err := c.sendMessage("ok"); err != nil {
 		return err
 	}
@@ -318,11 +326,11 @@ func (h *hashEquiv) handleStream(c heqTransport, fn func(string) string) error {
 		}
 		started := time.Now()
 		if line == "END" {
-			h.stats.add(time.Since(started).Seconds())
+			h.sample(command, time.Since(started))
 			break
 		}
 		err = c.send(fn(line))
-		h.stats.add(time.Since(started).Seconds())
+		h.sample(command, time.Since(started))
 		if err != nil {
 			return err
 		}
