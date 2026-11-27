@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'site/**'
+      - 'grafana/**' # served via the site/public/grafana symlink
   workflow_dispatch: {}
 permissions:
   contents: read

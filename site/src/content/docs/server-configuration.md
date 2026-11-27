@@ -64,7 +64,8 @@ server restart; they are separate from the persistent cache inventory at
 ## Prometheus metrics
 
 `GET /metrics` serves Prometheus metrics for Grafana and alerting; see
-[Metrics and Grafana](../metrics/) for what's exposed and a scrape config.
+[Metrics and Grafana](../metrics/) for what's exposed, a scrape config and a
+ready-made dashboard.
 
 ## Web dashboard
 

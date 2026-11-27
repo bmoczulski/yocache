@@ -1,6 +1,6 @@
 ---
 title: Metrics and Grafana
-description: Scrape YoCache's Prometheus metrics — cache hit ratio, uploads, storage, hash-equivalence latency — and chart them in Grafana.
+description: Scrape YoCache's Prometheus metrics — cache hit ratio, uploads, storage, hash-equivalence latency — and import the ready-made Grafana dashboard.
 ---
 
 `GET /metrics` serves metrics in the Prometheus format, on the same port as
@@ -14,6 +14,21 @@ scrape_configs:
     static_configs:
       - targets: ["yourcache.local:6768"]
 ```
+
+## Grafana dashboard
+
+A ready-made dashboard covers hit ratio, cache traffic, uploads, storage,
+hash equivalence, HTTP and the server process. To import it:
+
+1. Download [`yocache-dashboard.json`](/grafana/yocache-dashboard.json)
+   (it is also in the repository, under
+   [`grafana/`](https://github.com/bmoczulski/yocache/tree/main/grafana)).
+2. In Grafana, go to **Dashboards → New → Import**, upload the file (or
+   paste its contents) and click **Import**.
+
+It asks for nothing on import: pick the Prometheus data source and the
+YoCache instance(s) from the selectors at the top of the dashboard. Tested
+with Grafana 13.
 
 ## Metric reference
 

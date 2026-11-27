@@ -273,7 +273,10 @@ missing: `./goreleaser check` or `./goreleaser release --snapshot --clean`).
   [server-configuration.md](site/src/content/docs/server-configuration.md),
   new/changed bitbake variables in
   [client-configuration.md](site/src/content/docs/client-configuration.md),
-  new/changed metrics in [metrics.md](site/src/content/docs/metrics.md),
+  new/changed metrics in [metrics.md](site/src/content/docs/metrics.md) (and
+  the Grafana dashboard in
+  [grafana/yocache-dashboard.json](grafana/yocache-dashboard.json), which the site serves through the
+  `site/public/grafana` symlink),
   and anything that changes an answer already given in
   [faq.md](site/src/content/docs/faq.md) or the setup snippet in
   [getting-started.md](site/src/content/docs/getting-started.md). Unlike the

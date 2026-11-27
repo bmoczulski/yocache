@@ -10,6 +10,8 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   uploads and evictions per store, store sizes and quota use, HTTP request
   rate and latency, hash-equivalence latency per command, plus Go runtime and
   process metrics. `--metrics=false` (`YOCACHE_METRICS=false`) turns it off.
+  A ready-made Grafana dashboard to import is on the new "Metrics and
+  Grafana" docs page.
 
 ## v0.1.17 - 2026-11-26
 
