@@ -64,6 +64,10 @@ jobs:
             patch=${last##*.}
             next="v${base}.$((patch + 1))"
           fi
+          # First release of a new MAJOR.MINOR has no tag in its own series;
+          # fall back to the newest tag overall so release notes still get a
+          # compare link and contributor diff against the prior release.
+          previous=${last:-$(git tag -l 'v*' | sort -V | tail -1)}
 
           date=$(date -u +%Y-%m-%d)
           awk -v heading="## ${next} - ${date}" '
@@ -81,7 +85,7 @@ jobs:
           git push origin "$next"
 
           echo "tag=$next" >> "$GITHUB_OUTPUT"
-          echo "previous_tag=$last" >> "$GITHUB_OUTPUT"
+          echo "previous_tag=$previous" >> "$GITHUB_OUTPUT"
 
   release:
     needs: bump-version
