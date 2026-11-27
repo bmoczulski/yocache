@@ -106,6 +106,19 @@ func (l *Ledger) marshalDetails(v any) json.RawMessage {
 	return b
 }
 
+// record is the single path every Record* method takes.
+func (l *Ledger) record(typ, buildID string, details any) {
+	if l == nil {
+		return
+	}
+	l.write(ledgerEntry{
+		Ts:      time.Now().UTC(),
+		Type:    typ,
+		BuildID: buildID,
+		Details: l.marshalDetails(details),
+	})
+}
+
 // --- Entry types ---
 
 // artifactAddedDetails is the details payload for artifact.added.
@@ -122,14 +135,9 @@ type artifactAddedDetails struct {
 // committed). size is the number of bytes written to disk. machine, distro, and
 // buildName are extracted from X-BitBake-var-* request headers when present.
 func (l *Ledger) RecordArtifactAdded(kind, path string, size int64, buildID, machine, distro, buildName string) {
-	l.write(ledgerEntry{
-		Ts:      time.Now().UTC(),
-		Type:    "artifact.added",
-		BuildID: buildID,
-		Details: l.marshalDetails(artifactAddedDetails{
-			Kind: kind, Path: path, Size: size,
-			Machine: machine, Distro: distro, BuildName: buildName,
-		}),
+	l.record("artifact.added", buildID, artifactAddedDetails{
+		Kind: kind, Path: path, Size: size,
+		Machine: machine, Distro: distro, BuildName: buildName,
 	})
 }
 
@@ -145,12 +153,7 @@ type artifactFetchedDetails struct {
 // cache hit on GET). machine and buildName are parsed from the identity path
 // prefix when the request used a prefixed URL; empty otherwise.
 func (l *Ledger) RecordArtifactFetched(kind, path, buildID, machine, buildName string) {
-	l.write(ledgerEntry{
-		Ts:      time.Now().UTC(),
-		Type:    "artifact.fetched",
-		BuildID: buildID,
-		Details: l.marshalDetails(artifactFetchedDetails{Kind: kind, Path: path, Machine: machine, BuildName: buildName}),
-	})
+	l.record("artifact.fetched", buildID, artifactFetchedDetails{Kind: kind, Path: path, Machine: machine, BuildName: buildName})
 }
 
 // artifactMissedDetails is the details payload for artifact.missed.
@@ -166,12 +169,7 @@ type artifactMissedDetails struct {
 // and buildName are parsed from the identity path prefix when the request used
 // a prefixed URL; empty otherwise.
 func (l *Ledger) RecordArtifactMissed(kind, path, buildID, machine, buildName string) {
-	l.write(ledgerEntry{
-		Ts:      time.Now().UTC(),
-		Type:    "artifact.missed",
-		BuildID: buildID,
-		Details: l.marshalDetails(artifactMissedDetails{Kind: kind, Path: path, Machine: machine, BuildName: buildName}),
-	})
+	l.record("artifact.missed", buildID, artifactMissedDetails{Kind: kind, Path: path, Machine: machine, BuildName: buildName})
 }
 
 // quotaExceededDetails is the details payload for quota.exceeded.
@@ -186,13 +184,9 @@ type quotaExceededDetails struct {
 // RecordQuotaExceeded records that a PUT was rejected because the storage
 // quota would have been exceeded (507 Insufficient Storage).
 func (l *Ledger) RecordQuotaExceeded(kind, path string, limit, used, incoming int64) {
-	l.write(ledgerEntry{
-		Ts:   time.Now().UTC(),
-		Type: "quota.exceeded",
-		Details: l.marshalDetails(quotaExceededDetails{
-			Kind: kind, Path: path,
-			LimitBytes: limit, UsedBytes: used, IncomingBytes: incoming,
-		}),
+	l.record("quota.exceeded", "", quotaExceededDetails{
+		Kind: kind, Path: path,
+		LimitBytes: limit, UsedBytes: used, IncomingBytes: incoming,
 	})
 }
 
@@ -208,12 +202,8 @@ type artifactEvictedDetails struct {
 // RecordArtifactEvicted records that a blob was removed by an eviction policy.
 // Called by future eviction logic; not wired up yet.
 func (l *Ledger) RecordArtifactEvicted(kind, path, policy, evictedFor string) {
-	l.write(ledgerEntry{
-		Ts:   time.Now().UTC(),
-		Type: "artifact.evicted",
-		Details: l.marshalDetails(artifactEvictedDetails{
-			Kind: kind, Path: path, Policy: policy, EvictedFor: evictedFor,
-		}),
+	l.record("artifact.evicted", "", artifactEvictedDetails{
+		Kind: kind, Path: path, Policy: policy, EvictedFor: evictedFor,
 	})
 }
 
@@ -227,12 +217,7 @@ type hashEquivSetDetails struct {
 // RecordHashEquivSet records that the server assigned a new unihash for a
 // (method, taskhash) pair (first-write-wins).
 func (l *Ledger) RecordHashEquivSet(method, taskhash, unihash, buildID string) {
-	l.write(ledgerEntry{
-		Ts:      time.Now().UTC(),
-		Type:    "hash.equiv_set",
-		BuildID: buildID,
-		Details: l.marshalDetails(hashEquivSetDetails{
-			Method: method, Taskhash: taskhash, Unihash: unihash,
-		}),
+	l.record("hash.equiv_set", buildID, hashEquivSetDetails{
+		Method: method, Taskhash: taskhash, Unihash: unihash,
 	})
 }
