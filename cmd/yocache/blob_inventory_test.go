@@ -100,22 +100,6 @@ func TestBlobInventoryUpsertReplace(t *testing.T) {
 	}
 }
 
-func TestBlobInventoryTouch(t *testing.T) {
-	inv, db := newTestInventory(t)
-
-	// Insert with an old accessed_at so Touch has something to advance.
-	insertBlobAt(t, db, "downloads", "a.tar.gz", 512, 1000)
-
-	if err := inv.Touch("downloads", "a.tar.gz"); err != nil {
-		t.Fatalf("Touch: %v", err)
-	}
-
-	_, _, accessedAt, _ := queryBlobRow(t, db, "downloads", "a.tar.gz")
-	if accessedAt <= 1000 {
-		t.Errorf("accessed_at = %d, want > 1000 after Touch", accessedAt)
-	}
-}
-
 func TestBlobInventoryRemove(t *testing.T) {
 	inv, db := newTestInventory(t)
 

@@ -83,33 +83,61 @@ func groupChecksum(kind, path string) sql.NullString {
 	return sql.NullString{}
 }
 
-// BuildMS returns the build_ms recorded for a blob at upload time (sstate
-// only). ok is false if the blob has no inventory record, or has one but no
-// recorded build time (downloads, or an sstate upload from before this
-// tracking existed).
-func (b *blobInventory) BuildMS(kind, path string) (ms int64, ok bool, err error) {
-	var ns sql.NullInt64
-	err = b.db.QueryRow(
-		`SELECT build_ms FROM blobs WHERE kind = ? AND path = ?`, kind, path,
-	).Scan(&ns)
-	if err == sql.ErrNoRows {
-		return 0, false, nil
+// applyAccessBatch writes a merged batch of cache hits (see accessBatch) in
+// one transaction: it bumps each blob's accessed_at (for LRU eviction) and
+// attributes each fetch to the requesting build in build_downloads.
+//
+// accessed_at only ever moves forward (max), since a batch may land after a
+// PUT has already set a newer time. For build_downloads, bytes and ms are
+// kept from the first insert only, so a build re-fetching an artifact (its
+// .siginfo sidecar, a retry) doesn't inflate "bytes downloaded" or
+// double-count "time saved"; fetch_count still adds up every fetch. ms is the
+// build_ms recorded when the blob was uploaded (sstate only), looked up
+// inside the INSERT rather than per hit.
+func (b *blobInventory) applyAccessBatch(batch *accessBatch) error {
+	if batch.empty() {
+		return nil
 	}
+	touches, downloads, dlOrder := batch.touches, batch.downloads, batch.dlOrder
+	tx, err := b.db.Begin()
 	if err != nil {
-		return 0, false, fmt.Errorf("inventory build ms %s/%s: %w", kind, path, err)
+		return fmt.Errorf("inventory access batch: begin: %w", err)
 	}
-	return ns.Int64, ns.Valid, nil
-}
+	defer tx.Rollback() // no-op after Commit
 
-// Touch updates accessed_at to now for a blob that was served on a cache hit.
-// It is best-effort: the caller logs but does not fail on error.
-func (b *blobInventory) Touch(kind, path string) error {
-	_, err := b.db.Exec(
-		`UPDATE blobs SET accessed_at = ? WHERE kind = ? AND path = ?`,
-		time.Now().Unix(), kind, path,
-	)
+	touch, err := tx.Prepare(`UPDATE blobs SET accessed_at = max(accessed_at, ?) WHERE kind = ? AND path = ?`)
 	if err != nil {
-		return fmt.Errorf("inventory touch %s/%s: %w", kind, path, err)
+		return fmt.Errorf("inventory access batch: prepare touch: %w", err)
+	}
+	defer touch.Close()
+	for k, at := range touches {
+		if _, err := touch.Exec(at, k.kind, k.path); err != nil {
+			return fmt.Errorf("inventory access batch: touch %s/%s: %w", k.kind, k.path, err)
+		}
+	}
+
+	if len(dlOrder) > 0 {
+		record, err := tx.Prepare(`
+			INSERT INTO build_downloads (buildname, kind, artifact_key, bytes, ms, fetch_count, first_seen, last_seen)
+			VALUES (?, ?, ?, ?, COALESCE((SELECT build_ms FROM blobs WHERE kind = ? AND path = ?), 0), ?, ?, ?)
+			ON CONFLICT (buildname, kind, artifact_key) DO UPDATE SET
+				fetch_count = fetch_count + excluded.fetch_count,
+				last_seen   = max(last_seen, excluded.last_seen)`)
+		if err != nil {
+			return fmt.Errorf("inventory access batch: prepare build download: %w", err)
+		}
+		defer record.Close()
+		for _, dk := range dlOrder {
+			row := downloads[dk]
+			if _, err := record.Exec(dk.build, dk.kind, dk.artifact, row.bytes,
+				dk.kind, row.path, row.count, row.first, row.last); err != nil {
+				return fmt.Errorf("inventory access batch: build download %s/%s/%s: %w", dk.build, dk.kind, dk.artifact, err)
+			}
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("inventory access batch: commit: %w", err)
 	}
 	return nil
 }
@@ -285,29 +313,6 @@ func (b *blobInventory) Reconcile(stores map[string]string) (int64, error) {
 		}
 	}
 	return removed, nil
-}
-
-// RecordBuildDownload attributes a cache hit to the requesting build.
-// artifactKey is the dedup key for the fetched artifact (sstateChecksum(path)
-// for sstate, path for downloads). bytes and ms are captured only on the
-// first insert for a given (buildname, kind, artifactKey) — a build that
-// re-fetches the same artifact (e.g. its .siginfo sidecar, or a retry) doesn't
-// inflate "bytes downloaded" or double-count "time saved"; fetch_count still
-// increments so repeat activity isn't silently lost.
-func (b *blobInventory) RecordBuildDownload(buildname, kind, artifactKey string, bytes, ms int64) error {
-	now := time.Now().Unix()
-	_, err := b.db.Exec(`
-		INSERT INTO build_downloads (buildname, kind, artifact_key, bytes, ms, fetch_count, first_seen, last_seen)
-		VALUES (?, ?, ?, ?, ?, 1, ?, ?)
-		ON CONFLICT (buildname, kind, artifact_key) DO UPDATE SET
-			fetch_count = fetch_count + 1,
-			last_seen   = excluded.last_seen`,
-		buildname, kind, artifactKey, bytes, ms, now, now,
-	)
-	if err != nil {
-		return fmt.Errorf("inventory record build download %s/%s/%s: %w", buildname, kind, artifactKey, err)
-	}
-	return nil
 }
 
 // GCBuildDownloads deletes build_downloads rows whose last_seen is older than

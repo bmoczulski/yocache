@@ -18,6 +18,12 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `bitbake-hashclient stats` shows without a protocol client. The Grafana
   dashboard plots them in a new "Request time since start" panel.
 
+### Changed
+- Accelerate HEAD/GET responses by storing access timestamps in batches in a
+  dedicated background thread (at most 200 ms delay): a build's sstate check
+  replayed as 2045 HEADs from 16 parallel clients went from ~3000 to ~38000
+  requests/s (p99 57 → 1.1 ms).
+
 ## v0.1.17 - 2026-11-26
 
 ### Added

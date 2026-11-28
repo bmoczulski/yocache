@@ -192,14 +192,17 @@ func roundMSToSeconds(ms int64) int64 {
 }
 
 // buildStatsHandler serves GET /api/build-stats/{buildname}: one build's own
-// upload and download footprint, computed fresh per request.
-func buildStatsHandler(inv *blobInventory, log *slog.Logger) http.HandlerFunc {
+// upload and download footprint, computed fresh per request. Pending cache-hit
+// bookkeeping is flushed first: the bbclass asks at the very end of a build,
+// right after its last fetches, which may still be queued in access.
+func buildStatsHandler(inv *blobInventory, access *accessRecorder, log *slog.Logger) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		buildname := r.PathValue("buildname")
 		if buildname == "" {
 			http.Error(w, "buildname required", http.StatusBadRequest)
 			return
 		}
+		access.Flush()
 		s, err := computeBuildStats(inv, buildname)
 		if err != nil {
 			log.Error("build stats handler failed", "err", err, "build_name", buildname, "remote", r.RemoteAddr)

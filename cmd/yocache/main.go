@@ -168,6 +168,13 @@ func main() {
 	defer accessLog.Close()
 	log.Info("access log ready", "path", accessLogPath)
 
+	// Cache-hit bookkeeping (accessed_at, per-build download stats) is written
+	// in batches off the request path; see access_recorder.go. Deferred after
+	// the logs so it closes first: main returns only once the HTTP server has
+	// shut down, so nothing can record after this flushes.
+	access := newAccessRecorder(inv, log)
+	defer access.Close()
+
 	// Blob stores for the two writable path spaces (DL mirror + sstate). Each
 	// creates its dir and wipes the .uploads staging subtree left by an earlier
 	// run; see upload.go for the staging scheme. A bad path is fatal — upload to
@@ -183,6 +190,7 @@ func main() {
 		log.Error("cannot init sstate store", "err", err)
 		os.Exit(1)
 	}
+	downloads.access, sstate.access = access, access
 	qt.seed(downloadsDir, sstateDir)
 	if qt.limit > 0 {
 		log.Info("storage quota active",
@@ -322,7 +330,7 @@ func main() {
 	})
 	mux.HandleFunc("GET /version", versionHandler(ver))
 	mux.HandleFunc("GET /api/stats", statsHandler(inv, store, log))
-	mux.HandleFunc("GET /api/build-stats/{buildname}", buildStatsHandler(inv, log))
+	mux.HandleFunc("GET /api/build-stats/{buildname}", buildStatsHandler(inv, access, log))
 	if met != nil {
 		mux.Handle("GET /metrics", met.handler())
 	}

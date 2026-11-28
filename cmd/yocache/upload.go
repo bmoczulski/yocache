@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"time"
 )
 
 // quotaTracker tracks disk usage across all blob stores and enforces an
@@ -116,6 +117,7 @@ type blobUploader struct {
 	accessLog *Ledger          // access events: artifact.fetched, artifact.missed
 	quota     *quotaTracker    // shared across all stores; enforces total storage limit
 	inventory *blobInventory   // per-blob metadata for eviction ordering; nil disables tracking
+	access    *accessRecorder  // hit bookkeeping (accessed_at, build stats), written in the background; nil disables it
 	eviction  *EvictionManager // policy chain consulted when quota is full; nil disables eviction
 }
 
@@ -140,11 +142,7 @@ func newBlobUploader(dir, kind string, log *slog.Logger, ledger, accessLog *Ledg
 // object under this name" path: touch it for LRU purposes and answer 412.
 // Callers own their own log line since the reason for skipping differs.
 func (u *blobUploader) skipExisting(w http.ResponseWriter, name string) {
-	if u.inventory != nil {
-		if err := u.inventory.Touch(u.kind, name); err != nil {
-			u.log.Warn("upload: skip: inventory touch failed", "kind", u.kind, "name", name, "err", err)
-		}
-	}
+	u.access.Record(accessEvent{kind: u.kind, path: name, at: time.Now().Unix()})
 	w.WriteHeader(http.StatusPreconditionFailed)
 }
 
@@ -496,27 +494,10 @@ func (u *blobUploader) serveBlob(w http.ResponseWriter, r *http.Request, name, m
 	}
 	u.log.Info("cache hit", logAttrs...)
 	u.accessLog.RecordArtifactFetched(u.kind, name, "", machine, buildName)
-	if u.inventory != nil {
-		if err := u.inventory.Touch(u.kind, name); err != nil {
-			u.log.Warn("cache hit: inventory touch failed", "kind", u.kind, "name", name, "err", err)
-		}
-		// Attribute this fetch to the requesting build. Only possible when the
-		// request carried a buildname (identity-prefixed URL); a direct
-		// /sstate/ or /downloads/ GET has nothing to attribute to.
-		if buildName != "" {
-			artifactKey := name
-			if u.kind == "sstate" {
-				artifactKey = sstateChecksum(name)
-			}
-			ms, _, err := u.inventory.BuildMS(u.kind, name)
-			if err != nil {
-				u.log.Warn("cache hit: build ms lookup failed", "kind", u.kind, "name", name, "err", err)
-			}
-			if err := u.inventory.RecordBuildDownload(buildName, u.kind, artifactKey, fi.Size(), ms); err != nil {
-				u.log.Warn("cache hit: record build download failed", "kind", u.kind, "name", name, "err", err)
-			}
-		}
-	}
+	// LRU bookkeeping and attribution to the requesting build (only possible
+	// when the request carried a buildname, i.e. an identity-prefixed URL)
+	// are written in the background; see accessRecorder.
+	u.access.Record(accessEvent{kind: u.kind, path: name, buildName: buildName, size: fi.Size(), at: time.Now().Unix()})
 	http.ServeContent(w, r, fi.Name(), fi.ModTime(), f)
 }
 
