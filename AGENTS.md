@@ -242,6 +242,22 @@ patch auto-increments — bump `MAJOR`/`MINOR` yourself by editing that file.
 release side effects. The release job fails outright if `CHANGELOG.md` has no
 `Unreleased` entries, so see the convention below.
 
+**Declaring a Yocto release compatible** (adding it to `LAYERSERIES_COMPAT`
+in [meta-yocache/conf/layer.conf](meta-yocache/conf/layer.conf)), and after
+any change to `_yocache_sstate_relpath` in yocache.bbclass: run
+[testdata/yocto/check-sstate-naming.sh](testdata/yocto/check-sstate-naming.sh).
+The batched setscene check (`YOCACHE_BATCH_HASHCHECK`) names sstate objects
+with a copy of path logic OE-core keeps inside `sstate_checkhashes`; if a
+release named them differently, builds would silently rebuild instead of
+reusing the cache. For every release in `LAYERSERIES_COMPAT` (plus `master`)
+the script runs that release's own `sstate_checkhashes`, taken from an
+OE-core git clone, against files named by our copy
+([sstate_naming_oracle.py](testdata/yocto/sstate_naming_oracle.py)), and
+fails unless it finds them all. Plain shell + Python, no bitbake, no build,
+no server: about a second. It needs only an OE-core clone with the release
+branches (`OE_REPO`, default the example project's; `FETCH=1` updates it), so
+it runs on any host without an agent.
+
 To validate `.goreleaser.yaml` or dry-run a build locally without waiting on
 CI, use the gitignored `./goreleaser` wrapper (runs the official
 `goreleaser/goreleaser` Docker image — not a repo script, recreate it if
