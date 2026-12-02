@@ -44,10 +44,11 @@ actually filling up.
 
 `POST /api/v1/sstate/exists` takes `{"paths": [...]}` (sstate object names,
 as under `/sstate/`; optionally `machine` and `buildname`) and answers
-`{"exists": [true, false, ...]}` in the same order, one request instead of
-one HEAD per object; each name is recorded as a HEAD request would be. At
-most 65536 names per request; the limit is in every answer's
-`X-Yocache-Batch-Max-Paths` header, and a larger request gets `413`.
+`{"exists": [true, false, ...]}` in the same order. It is the batched check
+behind the layer's `YOCACHE_BATCH_HASHCHECK`, and each name is
+recorded as a HEAD request would be. At most 65536 names per request; the
+limit is in every answer's `X-Yocache-Batch-Max-Paths` header, and a larger
+request gets `413`.
 
 ### Hash-equivalence request statistics
 

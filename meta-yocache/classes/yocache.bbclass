@@ -99,6 +99,15 @@ def _yocache_identity_prefix(d):
 YOCACHE_DL_URL = "${YOCACHE_URL}/${@_yocache_identity_prefix(d)}downloads/"
 YOCACHE_SS_URL = "${YOCACHE_URL}/${@_yocache_identity_prefix(d)}sstate/PATH;downloadfilename=PATH"
 
+# Faster setscene check (see yocache_checkhashes below):
+#   YOCACHE_BATCH_HASHCHECK = "1"  one POST /api/v1/sstate/exists for all objects,
+#                                  chained in front of BB_HASHCHECK_FUNCTION; on by
+#                                  default, "0" turns it off
+YOCACHE_BATCH_HASHCHECK ??= "1"
+# Paths per batched request to start with (default 4000, ~620 KB, under
+# nginx's 1 MiB default body limit); adapts down on a 413, see sstate_batch.py.
+YOCACHE_BATCH_CHUNK ??= ""
+
 def _yocache_skip_fetch(d, kind):
     types = (d.getVar("YOCACHE_SKIP_FETCH_TYPES") or "").split()
     return "all" in types or kind in types or ("sstate-cache" in types and kind == "sstate")
@@ -226,6 +235,124 @@ python () {
     # expansion time when sstate_package() reads the variable.
     d.appendVar("SSTATEPOSTCREATEFUNCS", " yocache_notify_sstate")
 }
+
+# --- Batched setscene check (YOCACHE_BATCH_HASHCHECK, on by default) ------
+# bitbake asks BB_HASHCHECK_FUNCTION which setscene tasks are likely to
+# succeed: fn(sq_data, d, siginfo=, currentcount=, summary=, **kwargs), stable
+# since bitbake 1.44 (2019) and documented to tolerate an inexact answer.
+# Rather than replace OE-core's sstate_checkhashes, yocache_checkhashes is
+# chained in front of whatever function is configured (saved as
+# YOCACHE_HASHCHECK_NEXT at ConfigParsed, after every conf file and global
+# class has had its say): it asks yocache about every object not present
+# locally in one POST, and hands only the rest to the next function, which
+# keeps doing the local SSTATE_DIR check, other mirrors (yocache's own is
+# switched off for it: yocache already answered), siggen.checkhashes (locked
+# signatures) and the toaster event for them. Since the next function
+# then sees a subset, it is called with summary=False and the summary line is
+# printed here, in the same format, over the whole set.
+
+def _yocache_sstate_relpath(tid, sq_data, siginfo, d):
+    # Same as sstate_checkhashes' getsstatefile() in OE-core sstate.bbclass,
+    # which is nested and can't be called from here. Keep in sync.
+    splithashfn = sq_data['hashfn'][tid].split(" ")
+    spec = splithashfn[1]
+    extrapath = d.getVar("NATIVELSBSTRING") + "/" if splithashfn[0] == "True" else ""
+    tname = bb.runqueue.taskname_from_tid(tid)[3:]
+    if tname in ["fetch", "unpack", "patch", "populate_lic", "preconfigure"] and splithashfn[2]:
+        spec = splithashfn[2]
+        extrapath = ""
+    return extrapath + generate_sstatefn(spec, sq_data['unihash'][tid], tname, siginfo, d)
+
+def yocache_checkhashes(sq_data, d, siginfo=False, currentcount=0, summary=True, **kwargs):
+    import os, time
+    nxt = d.getVar("YOCACHE_HASHCHECK_NEXT") or "sstate_checkhashes"
+
+    def call_next(sqd, summ, dd=d):
+        locs = {"sqd": sqd, "d": dd, "siginfo": siginfo, "currentcount": currentcount,
+                "summ": summ, "kwargs": kwargs}
+        return bb.utils.better_eval(
+            nxt + "(sqd, d, siginfo=siginfo, currentcount=currentcount, summary=summ, **kwargs)", locs)
+
+    tids = list(sq_data['hash'])
+    if siginfo or not tids or _yocache_skip_fetch(d, "sstate") or not d.getVar("YOCACHE_URL"):
+        return call_next(sq_data, summary)
+
+    t0 = time.time()
+    sstate_dir = d.getVar("SSTATE_DIR")
+    local, ask, paths = set(), [], []
+    for tid in tids:
+        rel = _yocache_sstate_relpath(tid, sq_data, siginfo, d)
+        if os.path.exists(os.path.join(sstate_dir, rel)):
+            local.add(tid)  # the next function finds, touches and counts it
+        else:
+            ask.append(tid)
+            paths.append(rel)
+
+    remote = set()
+    if ask:
+        import sys
+        lib = d.getVar("YOCACHE_LAYER_LIBDIR")
+        if lib and lib not in sys.path:
+            sys.path.insert(0, lib)
+        from yocache import sstate_batch
+        ident = {}
+        for key, var in (("machine", "MACHINE"), ("buildname", "BUILDNAME")):
+            val = (d.getVar(var) or "").strip()
+            if val:
+                ident[key] = val
+        try:
+            # Chunked, sized to fit the server's and any proxy's body limit;
+            # see lib/yocache/sstate_batch.py.
+            exists = sstate_batch.exists(d.getVar("YOCACHE_URL"), paths, ident,
+                                         chunk_paths=int(d.getVar("YOCACHE_BATCH_CHUNK") or 0) or None)
+            remote = {tid for tid, ok in zip(ask, exists) if ok}
+        except sstate_batch.BatchUnsupported as e:
+            # An older server: say so once per process, not on each of the
+            # possibly hundreds of re-checks a build makes.
+            if e.first:
+                bb.warn("yocache: %s; checking per object (upgrade the server, or set "
+                        "YOCACHE_BATCH_HASHCHECK = \"0\" to stop this warning)" % e)
+            return call_next(sq_data, summary)
+        except Exception as e:
+            # Never break a build over this: the next function asks the
+            # mirror object by object, as without this class.
+            bb.warn("yocache: batched sstate check failed (%s), checking per object" % e)
+            return call_next(sq_data, summary)
+
+    rest = [t for t in tids if t not in remote]
+    sub = {k: ({t: v[t] for t in rest if t in v} if isinstance(v, dict) else v)
+           for k, v in sq_data.items()}
+    # yocache has answered for every object it was asked about, so the next
+    # function must not ask it again one HEAD at a time (on a miss-heavy build
+    # that undid nearly all the gain): give it a datastore with yocache's sstate
+    # mirror switched off. It still checks SSTATE_DIR and any other mirrors.
+    nd = bb.data.createCopy(d)
+    nd.setVar("YOCACHE_SKIP_FETCH_TYPES", ((d.getVar("YOCACHE_SKIP_FETCH_TYPES") or "") + " sstate").strip())
+    found = set(call_next(sub, False, nd)) | remote
+    bb.debug(1, "yocache: batched sstate check: %d asked, %d on yocache, %d left to %s, %.2fs"
+             % (len(ask), len(remote), len(rest), nxt, time.time() - t0))
+
+    if summary:
+        # Same line as sstate_checkhashes prints, over the whole set.
+        total = len(tids)
+        found_local = len(local & found)
+        complete = (len(found) + currentcount) / (total + currentcount) * 100 if currentcount else 0
+        match = len(found) / total * 100 if total else 0
+        bb.plain("Sstate summary: Wanted %d Local %d Mirrors %d Missed %d Current %d (%d%% match, %d%% complete)" %
+            (total, found_local, len(found) - found_local, total - len(found), currentcount, match, complete))
+    return found
+
+python yocache_config_parsed () {
+    # Chain yocache_checkhashes in front of the configured hash check. Idempotent:
+    # a memory-resident server re-fires ConfigParsed on every reparse.
+    if d.getVar("YOCACHE_BATCH_HASHCHECK") == "1":
+        current = d.getVar("BB_HASHCHECK_FUNCTION")
+        if current and current != "yocache_checkhashes":
+            d.setVar("YOCACHE_HASHCHECK_NEXT", current)
+            d.setVar("BB_HASHCHECK_FUNCTION", "yocache_checkhashes")
+}
+addhandler yocache_config_parsed
+yocache_config_parsed[eventmask] = "bb.event.ConfigParsed"
 
 # --- Artifact upload (sstate + DL) ---------------------------------------
 # The read side above pulls from yocache; this is the write side. bitbake has no

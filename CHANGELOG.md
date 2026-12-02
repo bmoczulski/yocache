@@ -20,6 +20,11 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `POST /api/v1/sstate/exists` answers, in one request, which of many sstate
   objects the server has; each is recorded as a HEAD would be. The first
   versioned API: new endpoints go under `/api/v1/`.
+- The layer asks YoCache about all of a build's sstate objects in a few
+  batched requests instead of one HEAD each; `YOCACHE_BATCH_HASHCHECK = "0"`
+  turns it off. The setscene check of `bitbake -n world` (8672 objects) took
+  0.11 s instead of 51 s. Requests are split into chunks that adapt to a
+  proxy's body-size limit; any failure falls back to the per-object check.
 
 ### Changed
 - Accelerate HEAD/GET responses by storing access timestamps in batches in a

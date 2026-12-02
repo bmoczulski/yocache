@@ -18,6 +18,8 @@ opt-outs and tuning knobs with working defaults.
 | `YOCACHE_SKIP_UPLOAD_TYPES` | *(empty)* | Artifact types **not** to upload: `sstate`, `downloads`, or `all`. With `all` the build only consumes the cache, never feeds it. |
 | `YOCACHE_BLOCK_RECIPES` | *(empty)* | Space-separated recipe names never uploaded from this build — the client-side counterpart of the server's `--block-recipe`. Propagates downstream: a recipe that transitively `DEPENDS` on a blocked recipe is skipped too (logged as `depends on blocked recipe(s): ...`), since its own sstate can inherit a blocked recipe's non-determinism even when its taskhash doesn't show it. |
 | `YOCACHE_UPLOAD_THREADS` | `4` | How many artifacts are uploaded in parallel. |
+| `YOCACHE_BATCH_HASHCHECK` | `"1"` | Asks YoCache which of the build's sstate objects it has in a few batched requests, instead of bitbake's one HEAD per object at the start of every build ("Checking sstate mirror object availability"): for ~9000 objects that check drops from ~50 s to ~0.1 s. Objects YoCache lacks are still checked locally and against your other `SSTATE_MIRRORS`; if the batched request fails, or the server is too old to answer it, the build falls back to the normal per-object check. `"0"` turns it off. |
+| `YOCACHE_BATCH_CHUNK` | `4000` | Object names per batched request to start with (`YOCACHE_BATCH_HASHCHECK`). Smaller requests are sent automatically when a proxy refuses the size (413), so this rarely needs setting. |
 | `YOCACHE_UPLOAD_LOG_LEVEL` | `quiet` | `quiet` only logs upload failures/conflicts; `verbose` also logs a NOTE for every successful PUT and every skip (server already has it) — one line per artifact, handy for devel but noisy on routine builds. |
 
 ## Common setups

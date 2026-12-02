@@ -154,6 +154,13 @@ Module/build caches persist under `./.cache` (git-ignored), so rebuilds are fast
 Tests live alongside the code (`*_test.go` in [cmd/yocache/](cmd/yocache/)); run a
 single one with `go test -race -run TestName ./cmd/yocache`.
 
+The layer's Python unit tests live in [meta-yocache/tests/](meta-yocache/tests/)
+(`test_*.py`, stdlib `unittest`, no bitbake needed), **never under
+`meta-yocache/lib/`**: `lib/` is on bitbake's Python path and is the layer
+code users run, tests are not. Each test puts `../lib` on `sys.path` itself.
+Run them from the repo root with
+`python3 -m unittest discover -s meta-yocache/tests`.
+
 ## Exercising the cache against a real build
 
 [testdata/yocto/](testdata/yocto/) is a reproducible kas-based Yocto build used
