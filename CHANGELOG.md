@@ -17,6 +17,9 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   deviation and slowest request time since start), so Prometheus gets what
   `bitbake-hashclient stats` shows without a protocol client. The Grafana
   dashboard plots them in a new "Request time since start" panel.
+- `POST /api/v1/sstate/exists` answers, in one request, which of many sstate
+  objects the server has; each is recorded as a HEAD would be. The first
+  versioned API: new endpoints go under `/api/v1/`.
 
 ### Changed
 - Accelerate HEAD/GET responses by storing access timestamps in batches in a

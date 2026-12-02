@@ -331,6 +331,9 @@ func main() {
 	mux.HandleFunc("GET /version", versionHandler(ver))
 	mux.HandleFunc("GET /api/stats", statsHandler(inv, store, log))
 	mux.HandleFunc("GET /api/build-stats/{buildname}", buildStatsHandler(inv, access, log))
+	// Batched sstate existence check for yocache.bbclass's YOCACHE_BATCH_HASHCHECK
+	// (one request instead of one HEAD per object). Experimental.
+	mux.HandleFunc("POST /api/v1/sstate/exists", sstateExistsHandler(sstate, blockList.blocked, *hashEquivMode != "only", log))
 	if met != nil {
 		mux.Handle("GET /metrics", met.handler())
 	}

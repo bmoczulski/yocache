@@ -42,6 +42,13 @@ returns a JSON summary of what's in the cache — file counts and sizes for
 downloads and sstate. Handy for scripting and for confirming the cache is
 actually filling up.
 
+`POST /api/v1/sstate/exists` takes `{"paths": [...]}` (sstate object names,
+as under `/sstate/`; optionally `machine` and `buildname`) and answers
+`{"exists": [true, false, ...]}` in the same order, one request instead of
+one HEAD per object; each name is recorded as a HEAD request would be. At
+most 65536 names per request; the limit is in every answer's
+`X-Yocache-Batch-Max-Paths` header, and a larger request gets `413`.
+
 ### Hash-equivalence request statistics
 
 The hash-equivalence protocol supports BitBake's `get-stats` command on both
