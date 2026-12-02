@@ -99,14 +99,29 @@ def _yocache_identity_prefix(d):
 YOCACHE_DL_URL = "${YOCACHE_URL}/${@_yocache_identity_prefix(d)}downloads/"
 YOCACHE_SS_URL = "${YOCACHE_URL}/${@_yocache_identity_prefix(d)}sstate/PATH;downloadfilename=PATH"
 
-# Faster setscene check (see yocache_checkhashes below):
+# Faster setscene check (see yocache_checkhashes and lib/yocache/sstate_fetcher.py
+# below):
 #   YOCACHE_BATCH_HASHCHECK = "1"  one POST /api/v1/sstate/exists for all objects,
 #                                  chained in front of BB_HASHCHECK_FUNCTION; on by
 #                                  default, "0" turns it off
+#   YOCACHE_SSTATE_FETCHER = "1"   EXPERIMENTAL opt-in: a cheap per-object HEAD for
+#                                  the yocache sstate mirror instead of Wget's
+YOCACHE_SSTATE_FETCHER ??= "0"
 YOCACHE_BATCH_HASHCHECK ??= "1"
 # Paths per batched request to start with (default 4000, ~620 KB, under
 # nginx's 1 MiB default body limit); adapts down on a 413, see sstate_batch.py.
 YOCACHE_BATCH_CHUNK ??= ""
+
+def _yocache_register_fetcher(d):
+    """Put the yocache sstate fetcher in front of Wget in this process."""
+    if d.getVar("YOCACHE_SSTATE_FETCHER") != "1":
+        return
+    import sys
+    lib = d.getVar("YOCACHE_LAYER_LIBDIR")
+    if lib and lib not in sys.path:
+        sys.path.insert(0, lib)
+    from yocache import sstate_fetcher
+    sstate_fetcher.register()
 
 def _yocache_skip_fetch(d, kind):
     types = (d.getVar("YOCACHE_SKIP_FETCH_TYPES") or "").split()
@@ -229,6 +244,12 @@ def _yocache_ledger_sweep_and_clear(d):
 require classes/${@'yocache-mirrors-compat.inc' if bb.utils.filter('LAYERSERIES_CORENAMES', 'dunfell gatesgarth hardknott honister', d) else 'yocache-mirrors-new.inc'}
 
 python () {
+    # The sstate fetcher must be registered wherever an sstate mirror URL is
+    # fetched: here for the task workers (setscene downloads), and in
+    # yocache_config_parsed for the cooker (the setscene check). Where it
+    # isn't, the same http(s) URL simply goes to stock Wget.
+    _yocache_register_fetcher(d)
+
     # SSTATEPOSTCREATEFUNCS: must be set via d.appendVar, not a text operator.
     # sstate.bbclass hard-assigns SSTATEPOSTCREATEFUNCS = "" at parse time;
     # this anonymous function runs after that, so d.appendVar() survives to
@@ -343,6 +364,8 @@ def yocache_checkhashes(sq_data, d, siginfo=False, currentcount=0, summary=True,
     return found
 
 python yocache_config_parsed () {
+    # Cooker side of the sstate fetcher (see the anonymous function above).
+    _yocache_register_fetcher(d)
     # Chain yocache_checkhashes in front of the configured hash check. Idempotent:
     # a memory-resident server re-fires ConfigParsed on every reparse.
     if d.getVar("YOCACHE_BATCH_HASHCHECK") == "1":
