@@ -53,3 +53,19 @@ func TestIsReadOnlyUnmarked(t *testing.T) {
 		t.Error("a request that skipped the gate reads as read-only")
 	}
 }
+
+func TestOptionalAddr(t *testing.T) {
+	for in, want := range map[string]string{
+		"":      "",
+		"off":   "",
+		"OFF":   "",
+		"no":    "",
+		"No":    "",
+		":6769": ":6769",
+		"none":  "none",
+	} {
+		if got := optionalAddr(in); got != want {
+			t.Errorf("optionalAddr(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

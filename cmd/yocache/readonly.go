@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"net/http"
+	"strings"
 )
 
 // readOnlyCtxKey marks a request that arrived on the read-only listener
@@ -34,4 +35,15 @@ func readOnlyGate(next http.Handler) http.Handler {
 func isReadOnly(r *http.Request) bool {
 	ro, _ := r.Context().Value(readOnlyCtxKey{}).(bool)
 	return ro
+}
+
+// optionalAddr normalizes the address of a listener that can be turned off:
+// "off" and "no" (any case) read as "", like the "off" of --hash-equivalence,
+// so a listener can be disabled without an empty value, which is easy to
+// lose in a shell, a unit file or a Compose environment.
+func optionalAddr(addr string) string {
+	if strings.EqualFold(addr, "off") || strings.EqualFold(addr, "no") {
+		return ""
+	}
+	return addr
 }

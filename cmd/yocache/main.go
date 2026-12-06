@@ -72,9 +72,9 @@ type sstateMeta struct {
 
 func main() {
 	addr := flag.String("addr", ":6768", "address the HTTP server listens on")
-	hashEquivTCPAddr := flag.String("hashequiv-addr", ":6767", "address the raw-TCP OEHASHEQUIV listener binds; empty disables it")
-	readOnlyHashEquivTCPAddr := flag.String("readonly-hashequiv-addr", ":6766", "address of a second raw-TCP OEHASHEQUIV listener that refuses hash-equivalence reports; empty disables it")
-	readOnlyAddr := flag.String("readonly-addr", ":6769", "address of a second HTTP listener that refuses every write (uploads, hash-equivalence reports); empty disables it")
+	hashEquivTCPAddr := flag.String("hashequiv-addr", ":6767", "address the raw-TCP OEHASHEQUIV listener binds; empty, off or no disables it")
+	readOnlyHashEquivTCPAddr := flag.String("readonly-hashequiv-addr", ":6766", "address of a second raw-TCP OEHASHEQUIV listener that refuses hash-equivalence reports; empty, off or no disables it")
+	readOnlyAddr := flag.String("readonly-addr", ":6769", "address of a second HTTP listener that refuses every write (uploads, hash-equivalence reports); empty, off or no disables it")
 	hashEquivMode := flag.String("hash-equivalence", "on", "hash-equivalence `mode`: on (only advertise unihashes whose sstate archive is stored here), off (no hash-equivalence listeners), only (hash equivalence without checking archives; all blob requests are refused)")
 	dataDir := flag.String("data-dir", "var", "root directory for all persistent state: operational database, blob stores, and audit logs")
 	quotaStr := flag.String("quota", "0", "total storage quota for all blob stores (e.g. 500MiB, 10GB); 0 means unlimited")
@@ -97,6 +97,10 @@ func main() {
 		os.Exit(1)
 	}
 	flag.Parse()
+
+	for _, a := range []*string{hashEquivTCPAddr, readOnlyAddr, readOnlyHashEquivTCPAddr} {
+		*a = optionalAddr(*a)
+	}
 
 	quotaUint, err := humanize.ParseBytes(*quotaStr)
 	if err != nil {

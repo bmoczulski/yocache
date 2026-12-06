@@ -33,7 +33,10 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   raw-TCP hash equivalence). They serve everything the normal ports do but
   refuse uploads and store no hash-equivalence reports, so builds that must
   not change the cache can be given a port that enforces it. Set either to
-  `""` to turn it off. Note that two more ports are now open by default.
+  `off` to turn it off. Note that two more ports are now open by default.
+- `--hashequiv-addr` (and the new read-only listener flags) accept `off` or
+  `no` to turn the listener off, besides `""`, which is easy to lose in a
+  shell, a unit file or a Compose environment.
 
 ### Changed
 - Accelerate HEAD/GET responses by storing access timestamps in batches in a
