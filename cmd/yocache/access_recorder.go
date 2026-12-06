@@ -46,7 +46,8 @@ type accessRecorder struct {
 }
 
 // accessEvent is one hit to record. buildName empty means "touch only": the
-// request carried no build identity, so there is nothing to attribute.
+// request carried no build identity, or was a probe (HEAD, batched existence
+// check), so there is nothing to attribute.
 type accessEvent struct {
 	kind, path, buildName string
 	size                  int64

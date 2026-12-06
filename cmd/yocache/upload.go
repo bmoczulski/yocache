@@ -114,7 +114,7 @@ type blobUploader struct {
 	kind      string // leading path segment, e.g. "downloads"; stripped to get the name
 	log       *slog.Logger
 	ledger    *Ledger          // mutation events: artifact.added, artifact.evicted
-	accessLog *Ledger          // access events: artifact.fetched, artifact.missed
+	accessLog *Ledger          // access events: artifact.fetched, artifact.probed, artifact.missed
 	quota     *quotaTracker    // shared across all stores; enforces total storage limit
 	inventory *blobInventory   // per-blob metadata for eviction ordering; nil disables tracking
 	access    *accessRecorder  // hit bookkeeping (accessed_at, build stats), written in the background; nil disables it
@@ -493,11 +493,22 @@ func (u *blobUploader) serveBlob(w http.ResponseWriter, r *http.Request, name, m
 		logAttrs = append(logAttrs, "machine", machine)
 	}
 	u.log.Info("cache hit", logAttrs...)
-	u.accessLog.RecordArtifactFetched(u.kind, name, "", machine, buildName)
 	// LRU bookkeeping and attribution to the requesting build (only possible
 	// when the request carried a buildname, i.e. an identity-prefixed URL)
-	// are written in the background; see accessRecorder.
-	u.access.Record(accessEvent{kind: u.kind, path: name, buildName: buildName, size: fi.Size(), at: time.Now().Unix()})
+	// are written in the background; see accessRecorder. A HEAD is a probe:
+	// it still counts as interest for eviction, but isn't credited to the
+	// build, which probes many objects it never fetches. Any GET is credited,
+	// a 304 or 416 included: the client wanted this very file.
+	ev := accessEvent{kind: u.kind, path: name, at: time.Now().Unix()}
+	if r.Method == http.MethodHead {
+		u.accessLog.RecordArtifactProbed(u.kind, name, "", machine, buildName)
+		u.access.Record(ev)
+		http.ServeContent(w, r, fi.Name(), fi.ModTime(), f)
+		return
+	}
+	u.accessLog.RecordArtifactFetched(u.kind, name, "", machine, buildName)
+	ev.buildName, ev.size = buildName, fi.Size()
+	u.access.Record(ev)
 	http.ServeContent(w, r, fi.Name(), fi.ModTime(), f)
 }
 

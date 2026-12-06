@@ -79,8 +79,10 @@ func sstateExistsHandler(u *blobUploader, blocked func(kind, name string) bool, 
 				}
 				resp.Exists[i] = true
 				hits++
-				u.accessLog.RecordArtifactFetched(u.kind, name, "", req.Machine, req.BuildName)
-				u.access.Record(accessEvent{kind: u.kind, path: name, buildName: req.BuildName, size: fi.Size(), at: now})
+				// A probe, like a HEAD: interest for eviction, not credited to
+				// the build until it GETs the object.
+				u.accessLog.RecordArtifactProbed(u.kind, name, "", req.Machine, req.BuildName)
+				u.access.Record(accessEvent{kind: u.kind, path: name, at: now})
 			}
 		}
 		// One line per batch rather than per object: a build checks thousands.

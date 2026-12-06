@@ -34,7 +34,7 @@ with Grafana 13.
 
 | Metric | Labels | What it counts |
 |---|---|---|
-| `yocache_artifacts_fetched_total` | `kind` | Cache hits: stored blobs served. |
+| `yocache_artifacts_fetched_total` | `kind` | Cache hits: stored blobs found by a GET, a HEAD or the batched existence check. |
 | `yocache_artifacts_missed_total` | `kind` | Cache misses: lookups for a blob that isn't stored. |
 | `yocache_artifacts_added_total`, `yocache_artifacts_added_bytes_total` | `kind` | Uploads stored, and their bytes. |
 | `yocache_artifacts_evicted_total` | `kind`, `policy` | Blobs removed by eviction. |

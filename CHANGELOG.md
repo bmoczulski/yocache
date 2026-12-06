@@ -26,6 +26,10 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   dedicated background thread (at most 200 ms delay): a build's sstate check
   replayed as 2045 HEADs from 16 parallel clients went from ~3000 to ~38000
   requests/s (p99 57 → 1.1 ms).
+- HEAD requests and batched existence-check hits are logged as
+  `artifact.probed` in the access log and no longer count as a build's
+  downloads in the end-of-build summary: builds probe many objects they
+  never fetch. They still keep the object from being evicted.
 
 ## v0.1.17 - 2026-11-26
 

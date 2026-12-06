@@ -89,7 +89,7 @@ func newMetrics(ver versionInfo) *metrics {
 		}),
 		fetched: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "yocache_artifacts_fetched_total",
-			Help: "Cache hits: stored blobs served on GET or HEAD.",
+			Help: "Cache hits: stored blobs found by a GET, a HEAD or the batched existence check.",
 		}, []string{"kind"}),
 		missed: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "yocache_artifacts_missed_total",
@@ -203,6 +203,9 @@ func (m *metrics) observeLedger(details any) {
 	}
 	switch d := details.(type) {
 	case artifactFetchedDetails:
+		m.fetched.WithLabelValues(d.Kind).Inc()
+	case artifactProbedDetails:
+		// Still a hit for the hit ratio: misses count probes too.
 		m.fetched.WithLabelValues(d.Kind).Inc()
 	case artifactMissedDetails:
 		m.missed.WithLabelValues(d.Kind).Inc()

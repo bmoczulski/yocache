@@ -177,6 +177,21 @@ func (l *Ledger) RecordArtifactFetched(kind, path, buildID, machine, buildName s
 	l.record("artifact.fetched", buildID, artifactFetchedDetails{Kind: kind, Path: path, Machine: machine, BuildName: buildName})
 }
 
+// artifactProbedDetails is the details payload for artifact.probed.
+type artifactProbedDetails struct {
+	Kind      string `json:"kind"`
+	Path      string `json:"path"`
+	Machine   string `json:"machine,omitempty"`    // from identity path prefix or batch request
+	BuildName string `json:"build_name,omitempty"` // from identity path prefix or batch request
+}
+
+// RecordArtifactProbed records that a client asked whether a stored blob
+// exists without downloading it: a cache hit on HEAD, or on the batched
+// existence check. Builds probe far more objects than they end up fetching.
+func (l *Ledger) RecordArtifactProbed(kind, path, buildID, machine, buildName string) {
+	l.record("artifact.probed", buildID, artifactProbedDetails{Kind: kind, Path: path, Machine: machine, BuildName: buildName})
+}
+
 // artifactMissedDetails is the details payload for artifact.missed.
 type artifactMissedDetails struct {
 	Kind      string `json:"kind"`

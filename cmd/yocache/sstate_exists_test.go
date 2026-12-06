@@ -53,9 +53,17 @@ func TestSstateExistsHandler(t *testing.T) {
 		}
 	}
 
-	// Hits are attributed to the build like a HEAD would be.
+	// Hits are probes, like a HEAD: they bump accessed_at but aren't credited
+	// to the build until it GETs the object.
+	if _, err := db.Exec(`UPDATE blobs SET accessed_at = 1 WHERE path = ?`, testSstateArchive); err != nil {
+		t.Fatal(err)
+	}
+	ask(true)
 	rec.Flush()
-	if _, _, count, _, _, ok := queryBuildDownload(t, db, "b1", "sstate", sstateChecksum(testSstateArchive)); !ok || count != 1 {
-		t.Errorf("build_downloads count = %d found %v, want 1 true", count, ok)
+	if _, _, count, _, _, ok := queryBuildDownload(t, db, "b1", "sstate", sstateChecksum(testSstateArchive)); ok {
+		t.Errorf("build_downloads row with count %d, want none for a probe", count)
+	}
+	if _, _, at, _ := queryBlobRow(t, db, "sstate", testSstateArchive); at <= 1 {
+		t.Errorf("accessed_at = %d, want bumped by the probe", at)
 	}
 }

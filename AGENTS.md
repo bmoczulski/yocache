@@ -106,7 +106,8 @@ locations — one root, one thing to mount/back up/point a Docker volume at.
   (`<data-dir>/yocache.ledger.jsonl`) records server state mutations
   (`artifact.added`, `artifact.evicted`, `quota.exceeded`, `hash.equiv_set`);
   the **access log** (`<data-dir>/yocache.access.jsonl`) records
-  `artifact.fetched` / `artifact.missed`. Both are drained by a dedicated
+  `artifact.fetched` (GET) / `artifact.probed` (HEAD or batched existence
+  check, never credited to a build) / `artifact.missed`. Both are drained by a dedicated
   goroutine so a slow/full log never stalls a request.
 - **DuckDB** (or `jq`) works well for ad-hoc offline analysis of these JSONL
   logs; neither is used as a live store.

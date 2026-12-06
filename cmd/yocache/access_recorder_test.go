@@ -126,9 +126,12 @@ func TestAccessRecorderFlushAndBuildStats(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 3 {
-		u.serveBlob(httptest.NewRecorder(), httptest.NewRequest(http.MethodHead, "/downloads/a.tar.gz", nil),
+		u.serveBlob(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/downloads/a.tar.gz", nil),
 			"a.tar.gz", "m", "build-1")
 	}
+	// A HEAD is a probe: it bumps accessed_at but isn't credited to the build.
+	u.serveBlob(httptest.NewRecorder(), httptest.NewRequest(http.MethodHead, "/downloads/a.tar.gz", nil),
+		"a.tar.gz", "m", "build-1")
 
 	res := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/api/build-stats/build-1", nil)
