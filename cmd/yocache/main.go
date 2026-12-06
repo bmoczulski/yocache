@@ -335,6 +335,7 @@ func main() {
 	log.Info("hash equivalence", "mode", *hashEquivMode)
 	he := newHashEquiv(store, log, ledger)
 	he.metrics = met
+	met.register(newHashEquivStatsCollector(&he.stats))
 	if *hashEquivMode != "off" {
 		mux.HandleFunc("/hashequiv", he.handle)
 	}

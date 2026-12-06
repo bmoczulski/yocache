@@ -12,6 +12,11 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   process metrics. `--metrics=false` (`YOCACHE_METRICS=false`) turns it off.
   A ready-made Grafana dashboard to import is on the new "Metrics and
   Grafana" docs page.
+- Hash equivalence's `get-stats` figures on `/metrics` too, as
+  `yocache_hashequiv_stats_*` (request count, total, mean, standard
+  deviation and slowest request time since start), so Prometheus gets what
+  `bitbake-hashclient stats` shows without a protocol client. The Grafana
+  dashboard plots them in a new "Request time since start" panel.
 
 ## v0.1.17 - 2026-11-26
 

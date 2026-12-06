@@ -45,6 +45,7 @@ with Grafana 13.
 | `yocache_hashequiv_entries` | `table` | Rows in the hash-equivalence store. |
 | `yocache_hashequiv_unihashes_set_total` | `method` | Unihashes assigned to a taskhash. |
 | `yocache_hashequiv_request_duration_seconds` | `command` | Hash-equivalence request latency (histogram). |
+| `yocache_hashequiv_stats_requests_total`, `yocache_hashequiv_stats_time_seconds_total`, `yocache_hashequiv_stats_average_seconds`, `yocache_hashequiv_stats_stdev_seconds`, `yocache_hashequiv_stats_max_time_seconds` | | The figures bitbake's `get-stats` command answers (what `bitbake-hashclient stats` shows), since the server started. The first two duplicate the histogram's `_count` and `_sum` summed over commands; the standard deviation and slowest request are only here. |
 | `yocache_http_requests_total`, `yocache_http_request_duration_seconds`, `yocache_http_response_size_bytes` | `route`, `method`, `code` | HTTP traffic; `route` is the endpoint pattern, so every blob request falls under `/`. |
 | `yocache_http_requests_in_flight` | | HTTP requests being served right now. |
 | `yocache_build_info` | `version`, `revision` | Always 1; tells you which build is running. |

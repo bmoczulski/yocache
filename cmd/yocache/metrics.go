@@ -285,3 +285,43 @@ func (c *inventoryCollector) Collect(ch chan<- prometheus.Metric) {
 	gauge(c.heqEntries, s.HashEquivUnihashes, "unihashes")
 	gauge(c.heqEntries, s.HashEquivOuthashes, "outhashes")
 }
+
+// hashEquivStatsCollector exposes what the hash-equivalence get-stats command
+// answers (hashequiv_stats.go), read at scrape time, so Prometheus gets the
+// same numbers as bitbake-hashclient stats without a protocol client. Count
+// and total time duplicate yocache_hashequiv_request_duration_seconds' _count
+// and _sum (summed over commands); max and stdev are only here. All five
+// cover the whole uptime, as get-stats does: there is no reset-stats.
+type hashEquivStatsCollector struct {
+	stats                        *hashEquivRequestStats
+	num, total, maxT, avg, stdev *prometheus.Desc
+}
+
+func newHashEquivStatsCollector(stats *hashEquivRequestStats) *hashEquivStatsCollector {
+	desc := func(name, help string) *prometheus.Desc {
+		return prometheus.NewDesc("yocache_hashequiv_stats_"+name, help+" (as get-stats reports it).", nil, nil)
+	}
+	return &hashEquivStatsCollector{
+		stats: stats,
+		num:   desc("requests_total", "Hash-equivalence requests handled"),
+		total: desc("time_seconds_total", "Total time spent handling hash-equivalence requests"),
+		maxT:  desc("max_time_seconds", "Longest hash-equivalence request since start"),
+		avg:   desc("average_seconds", "Mean hash-equivalence request time since start"),
+		stdev: desc("stdev_seconds", "Sample standard deviation of hash-equivalence request time since start"),
+	}
+}
+
+func (c *hashEquivStatsCollector) Describe(ch chan<- *prometheus.Desc) {
+	for _, d := range []*prometheus.Desc{c.num, c.total, c.maxT, c.avg, c.stdev} {
+		ch <- d
+	}
+}
+
+func (c *hashEquivStatsCollector) Collect(ch chan<- prometheus.Metric) {
+	s := c.stats.snapshot()
+	ch <- prometheus.MustNewConstMetric(c.num, prometheus.CounterValue, float64(s.Num))
+	ch <- prometheus.MustNewConstMetric(c.total, prometheus.CounterValue, s.TotalTime)
+	ch <- prometheus.MustNewConstMetric(c.maxT, prometheus.GaugeValue, s.MaxTime)
+	ch <- prometheus.MustNewConstMetric(c.avg, prometheus.GaugeValue, s.Average)
+	ch <- prometheus.MustNewConstMetric(c.stdev, prometheus.GaugeValue, s.Stdev)
+}

@@ -134,3 +134,33 @@ func TestNilMetrics(t *testing.T) {
 	m.observeHashEquiv("get", 1)
 	m.register(nil)
 }
+
+// The get-stats collector serves the shared request stats as they are at
+// scrape time.
+func TestHashEquivStatsCollector(t *testing.T) {
+	stats := &hashEquivRequestStats{}
+	c := newHashEquivStatsCollector(stats)
+	for _, d := range []float64{0.5, 1.5} {
+		stats.add(d)
+	}
+	want := `
+# HELP yocache_hashequiv_stats_average_seconds Mean hash-equivalence request time since start (as get-stats reports it).
+# TYPE yocache_hashequiv_stats_average_seconds gauge
+yocache_hashequiv_stats_average_seconds 1
+# HELP yocache_hashequiv_stats_max_time_seconds Longest hash-equivalence request since start (as get-stats reports it).
+# TYPE yocache_hashequiv_stats_max_time_seconds gauge
+yocache_hashequiv_stats_max_time_seconds 1.5
+# HELP yocache_hashequiv_stats_requests_total Hash-equivalence requests handled (as get-stats reports it).
+# TYPE yocache_hashequiv_stats_requests_total counter
+yocache_hashequiv_stats_requests_total 2
+# HELP yocache_hashequiv_stats_stdev_seconds Sample standard deviation of hash-equivalence request time since start (as get-stats reports it).
+# TYPE yocache_hashequiv_stats_stdev_seconds gauge
+yocache_hashequiv_stats_stdev_seconds 0.7071067811865476
+# HELP yocache_hashequiv_stats_time_seconds_total Total time spent handling hash-equivalence requests (as get-stats reports it).
+# TYPE yocache_hashequiv_stats_time_seconds_total counter
+yocache_hashequiv_stats_time_seconds_total 2
+`
+	if err := testutil.CollectAndCompare(c, strings.NewReader(want)); err != nil {
+		t.Error(err)
+	}
+}
