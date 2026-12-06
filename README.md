@@ -73,9 +73,9 @@ Hash-equivalence is on by default too: the layer points `BB_HASHSERVE` at the
 same server (`ws://` on Yocto >= Scarthgap, the raw-TCP listener on older
 releases) unless you set `BB_HASHSERVE` yourself.
 
-Not using kas? Add `meta-yocache` to `bblayers.conf` and the same lines to
-`local.conf` — see
-[Getting started](https://yocache.dev/getting-started/).
+Using bitbake-setup? Add YoCache to your configuration template. Neither? Add
+`meta-yocache` to `bblayers.conf` and the same lines to `local.conf`. Both are
+in [Getting started](https://yocache.dev/getting-started/).
 
 ### 3. Build as usual
 

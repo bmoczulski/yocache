@@ -42,6 +42,8 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   wrynose, and the first with `bitbake-setup`.
 - `meta-yocache` is compatible with garburn (Yocto 6.2, in development on
   OE-core master).
+- A `yocache/client` configuration fragment, and docs for adding YoCache to
+  a `bitbake-setup` configuration template.
 
 ### Changed
 - Accelerate HEAD/GET responses by storing access timestamps in batches in a

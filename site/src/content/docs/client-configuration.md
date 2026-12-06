@@ -5,7 +5,7 @@ description: BitBake variables in meta-yocache that control how your Yocto build
 
 Everything on the build side is a bitbake variable, set in
 `local.conf`/`site.conf` (or a kas `local_conf_header`) next to the
-`INHERIT += "yocache"` line — see [Getting started](../getting-started/) for
+`INHERIT += "yocache"` line (or the `yocache/client` fragment) — see [Getting started](../getting-started/) for
 the full setup snippet. Only `YOCACHE_URL` is normally needed; the rest are
 opt-outs and tuning knobs with working defaults.
 

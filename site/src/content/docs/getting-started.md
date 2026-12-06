@@ -62,7 +62,63 @@ Hash-equivalence is on by default too, once `yocache` is inherited: the layer
 points `BB_HASHSERVE` at the same server (`ws://` on Yocto >= Scarthgap, the
 raw-TCP listener on older releases) unless you set `BB_HASHSERVE` yourself.
 
-### Without kas (manual `bblayers.conf`)
+### With bitbake-setup
+
+[bitbake-setup](https://docs.yoctoproject.org/bitbake/dev/bitbake-user-manual/bitbake-user-manual-environment-setup.html)
+(whinlatter and newer) creates a build setup from a configuration template.
+Add YoCache to your template, for example your own copy of upstream's
+`poky-wrynose.conf.json`. It takes three additions: the repository under
+`sources`, the layer under `bb-layers`, and the `yocache/client` fragment under
+`oe-fragments`, which inherits the `yocache` class:
+
+```json
+"sources": {
+    "yocache": {
+        "git-remote": {
+            "uri": "https://github.com/bmoczulski/yocache.git",
+            "branch": "main",
+            "rev": "main"
+        }
+    }
+},
+"bitbake-setup": {
+    "configurations": [
+    {
+        "bb-layers": ["openembedded-core/meta", "meta-yocto/meta-yocto-bsp",
+                      "meta-yocto/meta-poky", "yocache/meta-yocache"],
+        "oe-fragments": ["yocache/client"]
+    }
+    ]
+}
+```
+
+Merge these into the existing `sources`, `bb-layers` and configuration
+entries rather than replacing them. `"rev": "main"` moves to the latest
+YoCache on every `bitbake-setup update`; set it to a release tag (see
+[Releases](https://github.com/bmoczulski/yocache/releases)) to pin one.
+
+Then point the build at your server in the top directory's `site.conf`, which
+every setup in that directory shares and `bitbake-setup update` leaves alone:
+
+```
+YOCACHE_URL = "http://yourcache.local:6768"
+```
+
+Create a new setup with `bitbake-setup init /path/to/your.conf.json`. For a
+setup already made from that template file, edit the template and run
+`bitbake-setup update`; it shows the added layer and fragment and asks before
+applying them. A setup made from a registry name has no template file of
+yours to edit: copy that template, add YoCache, and `init` a new setup in the
+same top directory, which reuses its downloads and sstate.
+
+**For a quick test only:** you can add the layer and fragment to an existing
+setup by hand (`bitbake-layers add-layer` and
+`bitbake-config-build enable-fragment yocache/client`, with `YOCACHE_URL` in
+`site.conf`), but this is temporary: the next `bitbake-setup update` that
+applies changes rebuilds the configuration from the template and YoCache is
+gone. Add it to the template to keep it.
+
+### By hand (`bblayers.conf` and `local.conf`)
 
 ```sh
 git clone https://github.com/bmoczulski/yocache.git
