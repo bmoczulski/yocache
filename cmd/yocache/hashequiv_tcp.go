@@ -175,6 +175,7 @@ func (s *heqTCPServer) serve() error {
 				errors.Is(err, io.ErrUnexpectedEOF),
 				errors.Is(err, net.ErrClosed):
 				s.log.Debug("hashequiv-tcp: client disconnected", "remote", nc.RemoteAddr())
+			case errors.Is(err, errDroppedCommand): // already logged by dispatch
 			default:
 				s.log.Warn("hashequiv-tcp: client error", "err", err, "remote", nc.RemoteAddr())
 			}

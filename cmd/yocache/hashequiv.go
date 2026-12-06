@@ -104,6 +104,9 @@ type hashEquiv struct {
 	stats    *hashEquivRequestStats // shared by every view of one store
 	metrics  *metrics               // optional; nil records nothing
 	commands map[string]heqCommand
+	// dropOn names commands answered by closing the connection, unanswered;
+	// see readOnly.
+	dropOn map[string]bool
 }
 
 // sample records one request's handling time, both for bitbake's get-stats
@@ -117,6 +120,27 @@ func newHashEquiv(store *hashEquivStore, log *slog.Logger, ledger *Ledger) *hash
 	h := &hashEquiv{store: store, log: log, ledger: ledger, stats: &hashEquivRequestStats{}}
 	h.commands = h.commandTable()
 	return h
+}
+
+// errDroppedCommand ends a connection whose client sent a command listed in
+// hashEquiv.dropOn.
+var errDroppedCommand = errors.New("hashequiv: command refused on a read-only listener")
+
+// readOnly returns a view of h, sharing its store, stats and metrics, that
+// answers the way bitbake's own hashserv does when started read-only
+// (hashserv/server.py, ServerClient): reads are unchanged, report stores
+// nothing and answers like report_readonly, and report-equiv is not a known
+// command there, so the server drops the connection without a reply. The
+// client then retries and gives up with a ConnectionError, which siggen
+// downgrades to a warning; an invoke-error reply instead would raise an
+// InvokeError that siggen does not catch, failing the task.
+func (h *hashEquiv) readOnly() *hashEquiv {
+	ro := *h
+	ro.commands = h.commandTable()
+	ro.commands["report"] = ro.handleReportReadOnly
+	delete(ro.commands, "report-equiv")
+	ro.dropOn = map[string]bool{"report-equiv": true}
+	return &ro
 }
 
 // heqTransport is the send/recv contract serve/dispatch/handle* need from a
@@ -194,6 +218,7 @@ func (h *hashEquiv) handle(w http.ResponseWriter, r *http.Request) {
 		websocket.CloseStatus(err) == websocket.StatusGoingAway,
 		websocket.CloseStatus(err) == websocket.StatusAbnormalClosure:
 		h.log.Debug("hashequiv: client disconnected", "remote", r.RemoteAddr)
+	case errors.Is(err, errDroppedCommand): // already logged by dispatch
 	default:
 		h.log.Warn("hashequiv: client error", "err", err, "remote", r.RemoteAddr)
 	}
@@ -279,6 +304,10 @@ func (h *hashEquiv) dispatch(c heqTransport, msg map[string]json.RawMessage) err
 	for k := range msg {
 		cmd = k
 		break
+	}
+	if h.dropOn[cmd] {
+		h.log.Warn("hashequiv: refused on read-only listener, dropping connection", "cmd", cmd)
+		return errDroppedCommand
 	}
 	h.log.Warn("hashequiv: unrecognized command", "cmd", cmd)
 	return c.sendMessage(invokeErr(fmt.Errorf("Unrecognized command %q", cmd)))
@@ -483,6 +512,38 @@ func (h *hashEquiv) handleReport(raw json.RawMessage) any {
 		"taskhash", short(req.Taskhash),
 		"unihash", short(unihash))
 	h.ledger.RecordHashEquivSet(req.Method, req.Taskhash, unihash, "")
+	return map[string]any{
+		"taskhash": req.Taskhash,
+		"method":   req.Method,
+		"unihash":  unihash,
+	}
+}
+
+// handleReportReadOnly mirrors bitbake's report_readonly: answer with the
+// unihash of the oldest report of the same output, if it is still backed by a
+// stored archive, else with the client's own unihash, and store nothing.
+func (h *hashEquiv) handleReportReadOnly(raw json.RawMessage) any {
+	var req struct {
+		Method   string `json:"method"`
+		Taskhash string `json:"taskhash"`
+		Outhash  string `json:"outhash"`
+		Unihash  string `json:"unihash"`
+	}
+	if err := json.Unmarshal(raw, &req); err != nil {
+		return invokeErr(err)
+	}
+	unihash := req.Unihash
+	rec, ok, err := h.store.getOuthash(req.Method, req.Outhash, true)
+	switch {
+	case err != nil:
+		h.log.Warn("hashequiv: outhash lookup failed", "err", err, "method", req.Method)
+	case ok:
+		unihash = rec.Unihash
+	}
+	h.log.Debug("hashequiv report (read-only)",
+		"method", req.Method,
+		"taskhash", short(req.Taskhash),
+		"unihash", short(unihash))
 	return map[string]any{
 		"taskhash": req.Taskhash,
 		"method":   req.Method,
