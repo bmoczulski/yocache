@@ -159,7 +159,9 @@ The layer's Python unit tests live in [meta-yocache/tests/](meta-yocache/tests/)
 `meta-yocache/lib/`**: `lib/` is on bitbake's Python path and is the layer
 code users run, tests are not. Each test puts `../lib` on `sys.path` itself.
 Run them from the repo root with
-`python3 -m unittest discover -s meta-yocache/tests`.
+`python3 -m unittest discover -s meta-yocache/tests`; `./build.sh`, CI and the
+release job run them after the Go tests, and the layer's release archive
+leaves `tests/` out.
 
 ## Exercising the cache against a real build
 

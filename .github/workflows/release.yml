@@ -30,7 +30,7 @@ jobs:
       - run: |
           docker run --rm --user "$(id -u):$(id -g)" \
             -v "$PWD":/workspace -w /workspace yocache-dev \
-            sh -c 'go build ./cmd/... && go vet ./cmd/... && go test -race ./cmd/...'
+            sh -c 'go build ./cmd/... && go vet ./cmd/... && go test -race ./cmd/... && python3 -m unittest discover -s meta-yocache/tests'
 
   bump-version:
     needs: test
@@ -170,6 +170,7 @@ jobs:
           tag="${{ needs.bump-version.outputs.tag }}"
           stage=$(mktemp -d)
           cp -r meta-yocache LICENSE "$stage/"
+          rm -rf "$stage/meta-yocache/tests"  # unit tests: for us, not layer code users need
           find "$stage" -name '__pycache__' -type d -prune -exec rm -rf {} +
           ( cd "$stage" && tar czf "yocache-meta-layer_${tag}.tar.gz" meta-yocache LICENSE )
           ( cd "$stage" && zip -r "yocache-meta-layer_${tag}.zip" meta-yocache LICENSE )

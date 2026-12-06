@@ -9,4 +9,4 @@ cd "$(dirname "$0")"
 
 podman run --rm -it --userns=keep-id \
   -v "$PWD":/workspace -w /workspace yocache-dev \
-  sh -c 'CGO_ENABLED=0 go build -trimpath ./cmd/... && go vet ./cmd/... && go test -race ./cmd/...'
+  sh -c 'CGO_ENABLED=0 go build -trimpath ./cmd/... && go vet ./cmd/... && go test -race ./cmd/... && python3 -m unittest discover -s meta-yocache/tests'
