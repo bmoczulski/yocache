@@ -1,0 +1,46 @@
+# Weekly check that yocache.bbclass still names sstate objects the way
+# OE-core does, for every release in LAYERSERIES_COMPAT and for master,
+# between yocache releases (the release workflow runs the same check as a
+# gate). A failure opens one GitHub issue labelled sstate-naming-drift, which
+# is updated rather than duplicated while the problem lasts and closed once
+# the check passes again: see .github/scripts/report-sstate-naming.sh.
+#
+# Caveat: GitHub disables scheduled workflows in a public repository after
+# 60 days without commits (it emails a warning first). If this repo goes
+# quiet, re-enable the workflow on the Actions tab.
+name: sstate naming vs OE-core (weekly)
+on:
+  schedule:
+    - cron: '17 4 * * 1'   # Mondays 04:17 UTC; an odd minute avoids the top-of-hour rush
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: sstate-naming-weekly   # a manual run and the scheduled one must not race to open two issues
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch OE-core release branches
+        run: |
+          git clone -q --bare --depth 1 --no-single-branch --filter=blob:none \
+            https://github.com/openembedded/openembedded-core.git "$RUNNER_TEMP/oe-core.git"
+      - name: Check sstate naming
+        id: check
+        run: |
+          set +e
+          OE_REPO="$RUNNER_TEMP/oe-core.git" testdata/yocto/check-sstate-naming.sh > "$RUNNER_TEMP/result.txt" 2>&1
+          echo "rc=$?" >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/result.txt"
+      - name: Open, update or close the drift issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: .github/scripts/report-sstate-naming.sh "${{ steps.check.outputs.rc }}" "$RUNNER_TEMP/result.txt"
+      - name: Fail the run when the check failed
+        if: steps.check.outputs.rc != '0'
+        run: exit 1

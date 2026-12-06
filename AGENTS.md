@@ -260,7 +260,12 @@ OE-core git clone, against files named by our copy
 fails unless it finds them all. Plain shell + Python, no bitbake, no build,
 no server: about a second. It needs only an OE-core clone with the release
 branches (`OE_REPO`, default the example project's; `FETCH=1` updates it), so
-it runs on any host without an agent.
+it runs on any host without an agent. The release
+workflow runs it as a gate (declared releases and OE-core master), and
+[sstate-naming-weekly.yml](.github/workflows/sstate-naming-weekly.yml) runs
+it every Monday in between: a failure opens one issue labelled
+`sstate-naming-drift`, updated rather than duplicated while it lasts and
+closed when the check passes again.
 
 To validate `.goreleaser.yaml` or dry-run a build locally without waiting on
 CI, use the gitignored `./goreleaser` wrapper (runs the official
