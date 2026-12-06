@@ -138,6 +138,7 @@ Helper scripts wrap the container invocations (rootless Podman by default):
 ./build.sh   # go build + go vet + go test -race, all ./cmd/... inside the container
 ./shell.sh   # interactive shell in the toolchain container
 ./serve.sh   # run the locally-built ./yocache binary (--evict lru)
+./test-layer.sh  # meta-yocache's Python: unit tests + sstate naming check, on the host
 ```
 
 Or drive the container directly (for rootful Docker swap `--userns=keep-id` for
@@ -161,7 +162,10 @@ code users run, tests are not. Each test puts `../lib` on `sys.path` itself.
 Run them from the repo root with
 `python3 -m unittest discover -s meta-yocache/tests`; `./build.sh`, CI and the
 release job run them after the Go tests, and the layer's release archive
-leaves `tests/` out.
+leaves `tests/` out. **Before pushing a change to the layer's Python**
+(`lib/`, `tests/`, or the bbclass's Python functions), run `./test-layer.sh`:
+the unit tests plus the sstate naming check against every compatible Yocto
+release, on the host, in seconds. No hook enforces it.
 
 ## Exercising the cache against a real build
 
