@@ -108,9 +108,9 @@ func (q *quotaTracker) release(n int64) {
 //     avoids appending a suffix to a name that may already be near the
 //     filesystem's 255-byte limit.
 type blobUploader struct {
-	dir       string           // blob store directory (e.g. <data-dir>/downloads)
-	uploadDir string           // staging area: dir/.uploads; per-request tmpDirs live here
-	kind      string           // leading path segment, e.g. "downloads"; stripped to get the name
+	dir       string // blob store directory (e.g. <data-dir>/downloads)
+	uploadDir string // staging area: dir/.uploads; per-request tmpDirs live here
+	kind      string // leading path segment, e.g. "downloads"; stripped to get the name
 	log       *slog.Logger
 	ledger    *Ledger          // mutation events: artifact.added, artifact.evicted
 	accessLog *Ledger          // access events: artifact.fetched, artifact.missed

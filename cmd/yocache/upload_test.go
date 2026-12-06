@@ -46,14 +46,14 @@ func TestSafeBlobName(t *testing.T) {
 		"66/b6/sstate:v86d:x-poky-linux:h_t.zst": true, // nested sstate, colons and all
 		"66/b6/sstate:v86d:h_t.tar.zst.siginfo":  true, // sidecar: mid-name dots are fine
 		"66/b6/sstate:v86d:h_t.tar.zst.sig":      true, // sidecar (signed sstate)
-		"":                  false,
-		"/etc/passwd":       false, // leading slash -> empty first segment
-		"../escape":         false, // ".." segment
-		"66/../../etc/pwn":  false, // traversal mid-path
-		"a//b":              false, // empty middle segment
-		"trailing/":         false, // empty last segment
-		".hidden":           false, // dotfile (staging-invariant)
-		"66/.staging.token": false, // dotfile segment
+		"":                                       false,
+		"/etc/passwd":                            false, // leading slash -> empty first segment
+		"../escape":                              false, // ".." segment
+		"66/../../etc/pwn":                       false, // traversal mid-path
+		"a//b":                                   false, // empty middle segment
+		"trailing/":                              false, // empty last segment
+		".hidden":                                false, // dotfile (staging-invariant)
+		"66/.staging.token":                      false, // dotfile segment
 	}
 	for name, want := range cases {
 		if got := safeBlobName(name); got != want {
@@ -580,9 +580,9 @@ func TestPutQuotaConcurrentExclusion(t *testing.T) {
 	qt := &quotaTracker{limit: 10}
 
 	var (
-		wg      sync.WaitGroup
-		mu      sync.Mutex
-		codes   []int
+		wg    sync.WaitGroup
+		mu    sync.Mutex
+		codes []int
 	)
 	for i := range 2 {
 		wg.Add(1)

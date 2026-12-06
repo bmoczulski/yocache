@@ -176,11 +176,11 @@ func (l *Ledger) RecordArtifactMissed(kind, path, buildID, machine, buildName st
 
 // quotaExceededDetails is the details payload for quota.exceeded.
 type quotaExceededDetails struct {
-	Kind         string `json:"kind"`          // "sstate" or "downloads"
-	Path         string `json:"path"`          // artifact name that was rejected
-	LimitBytes   int64  `json:"limit_bytes"`   // configured quota
-	UsedBytes    int64  `json:"used_bytes"`    // bytes in use at rejection time
-	IncomingBytes int64 `json:"incoming_bytes"` // size of the rejected upload
+	Kind          string `json:"kind"`           // "sstate" or "downloads"
+	Path          string `json:"path"`           // artifact name that was rejected
+	LimitBytes    int64  `json:"limit_bytes"`    // configured quota
+	UsedBytes     int64  `json:"used_bytes"`     // bytes in use at rejection time
+	IncomingBytes int64  `json:"incoming_bytes"` // size of the rejected upload
 }
 
 // RecordQuotaExceeded records that a PUT was rejected because the storage
@@ -201,7 +201,7 @@ func (l *Ledger) RecordQuotaExceeded(kind, path string, limit, used, incoming in
 type artifactEvictedDetails struct {
 	Kind       string `json:"kind"`
 	Path       string `json:"path"`
-	Policy     string `json:"policy"`               // e.g. "lru", "lfu", "manual"
+	Policy     string `json:"policy"`                // e.g. "lru", "lfu", "manual"
 	EvictedFor string `json:"evicted_for,omitempty"` // artifact that triggered the eviction
 }
 
