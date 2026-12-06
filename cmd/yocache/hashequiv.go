@@ -101,8 +101,8 @@ type hashEquiv struct {
 	store    *hashEquivStore
 	log      *slog.Logger
 	ledger   *Ledger
-	stats    hashEquivRequestStats
-	metrics  *metrics // optional; nil records nothing
+	stats    *hashEquivRequestStats // shared by every view of one store
+	metrics  *metrics               // optional; nil records nothing
 	commands map[string]heqCommand
 }
 
@@ -114,7 +114,7 @@ func (h *hashEquiv) sample(command string, elapsed time.Duration) {
 }
 
 func newHashEquiv(store *hashEquivStore, log *slog.Logger, ledger *Ledger) *hashEquiv {
-	h := &hashEquiv{store: store, log: log, ledger: ledger}
+	h := &hashEquiv{store: store, log: log, ledger: ledger, stats: &hashEquivRequestStats{}}
 	h.commands = h.commandTable()
 	return h
 }
