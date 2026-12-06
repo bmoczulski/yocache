@@ -37,6 +37,9 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `--hashequiv-addr` (and the new read-only listener flags) accept `off` or
   `no` to turn the listener off, besides `""`, which is easy to lose in a
   shell, a unit file or a Compose environment.
+- `meta-yocache` declares `whinlatter` (Yocto 5.3) in
+  `LAYERSERIES_COMPAT_yocache`, the release it skipped between walnascar and
+  wrynose, and the first with `bitbake-setup`.
 
 ### Changed
 - Accelerate HEAD/GET responses by storing access timestamps in batches in a
