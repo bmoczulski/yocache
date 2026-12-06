@@ -507,9 +507,77 @@ func (u *blobUploader) serveBlob(w http.ResponseWriter, r *http.Request, name, m
 		return
 	}
 	u.accessLog.RecordArtifactFetched(u.kind, name, "", machine, buildName)
-	ev.buildName, ev.size = buildName, fi.Size()
+	// The build is credited with the bytes actually sent: the whole blob, the
+	// requested ranges, or nothing for a 304, a 416 or a transfer cut short
+	// before the body. A multi-range reply is counted as content read from the
+	// blob, not written, so its multipart part headers don't count; the
+	// single-range and full replies are counted as written, which keeps
+	// ServeContent's sendfile path.
+	var sent int64
+	if strings.Contains(r.Header.Get("Range"), ",") {
+		http.ServeContent(w, r, fi.Name(), fi.ModTime(), &countingReader{ReadSeeker: f, n: &sent})
+	} else {
+		http.ServeContent(&countingWriter{ResponseWriter: w, n: &sent}, r, fi.Name(), fi.ModTime(), f)
+	}
+	if sent > 0 {
+		ev.buildName, ev.size = buildName, sent
+	}
 	u.access.Record(ev)
-	http.ServeContent(w, r, fi.Name(), fi.ModTime(), f)
+}
+
+// countingWriter counts the body bytes written through it, but only for a
+// 200 or 206: the short error text of a 416 isn't content. It forwards
+// ReadFrom so http.ServeContent still reaches the server's sendfile path.
+type countingWriter struct {
+	http.ResponseWriter
+	n      *int64
+	status int
+}
+
+func (c *countingWriter) WriteHeader(code int) {
+	if c.status == 0 {
+		c.status = code
+	}
+	c.ResponseWriter.WriteHeader(code)
+}
+
+func (c *countingWriter) counts() bool {
+	return c.status == 0 || c.status == http.StatusOK || c.status == http.StatusPartialContent
+}
+
+func (c *countingWriter) Write(p []byte) (int, error) {
+	n, err := c.ResponseWriter.Write(p)
+	if c.counts() {
+		*c.n += int64(n)
+	}
+	return n, err
+}
+
+func (c *countingWriter) ReadFrom(r io.Reader) (int64, error) {
+	rf, ok := c.ResponseWriter.(io.ReaderFrom)
+	if !ok {
+		return io.Copy(struct{ io.Writer }{c}, r)
+	}
+	n, err := rf.ReadFrom(r)
+	if c.counts() {
+		*c.n += n
+	}
+	return n, err
+}
+
+// Unwrap lets http.ResponseController reach the underlying writer.
+func (c *countingWriter) Unwrap() http.ResponseWriter { return c.ResponseWriter }
+
+// countingReader counts the bytes read through it.
+type countingReader struct {
+	io.ReadSeeker
+	n *int64
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.ReadSeeker.Read(p)
+	*c.n += int64(n)
+	return n, err
 }
 
 // miss logs a lookup that found nothing and returns 404 — the "void" outcome

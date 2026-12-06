@@ -63,8 +63,8 @@ func TestApplyAccessBatchTouch(t *testing.T) {
 }
 
 // An archive and its sidecar fetched by one build collapse into one
-// build_downloads row; bytes and ms come from the first hit, fetch_count sums
-// every fetch, also across batches.
+// build_downloads row; bytes sums what every fetch sent, ms comes from the
+// first hit, fetch_count sums every fetch, also across batches.
 func TestApplyAccessBatchBuildDownloads(t *testing.T) {
 	inv, db := newTestInventory(t)
 	if err := inv.Upsert("sstate", testSstateArchive, 100, "producer", 4200); err != nil {
@@ -86,23 +86,23 @@ func TestApplyAccessBatchBuildDownloads(t *testing.T) {
 		t.Fatalf("applyAccessBatch: %v", err)
 	}
 	bytes, ms, count, first, last, ok := queryBuildDownload(t, db, "b1", "sstate", key)
-	if !ok || bytes != 100 || ms != 4200 || count != 3 || first != 10 || last != 12 {
-		t.Errorf("sstate row = bytes %d ms %d count %d first %d last %d found %v, want 100 4200 3 10 12 true",
+	if !ok || bytes != 207 || ms != 4200 || count != 3 || first != 10 || last != 12 {
+		t.Errorf("sstate row = bytes %d ms %d count %d first %d last %d found %v, want 207 4200 3 10 12 true",
 			bytes, ms, count, first, last, ok)
 	}
 	if bytes, ms, count, _, _, ok := queryBuildDownload(t, db, "b1", "downloads", "x.tar.gz"); !ok || bytes != 50 || ms != 0 || count != 1 {
 		t.Errorf("downloads row = bytes %d ms %d count %d found %v, want 50 0 1 true", bytes, ms, count, ok)
 	}
 
-	// A later batch adds to fetch_count but keeps the first bytes/ms/first_seen.
+	// A later batch adds to bytes and fetch_count but keeps ms and first_seen.
 	if err := inv.applyAccessBatch(batchOf(
 		accessEvent{kind: "sstate", path: testSstateArchive + ".siginfo", buildName: "b1", size: 7, at: 20},
 	)); err != nil {
 		t.Fatalf("applyAccessBatch: %v", err)
 	}
 	bytes, ms, count, first, last, _ = queryBuildDownload(t, db, "b1", "sstate", key)
-	if bytes != 100 || ms != 4200 || count != 4 || first != 10 || last != 20 {
-		t.Errorf("after 2nd batch = bytes %d ms %d count %d first %d last %d, want 100 4200 4 10 20",
+	if bytes != 214 || ms != 4200 || count != 4 || first != 10 || last != 20 {
+		t.Errorf("after 2nd batch = bytes %d ms %d count %d first %d last %d, want 214 4200 4 10 20",
 			bytes, ms, count, first, last)
 	}
 }
@@ -141,8 +141,8 @@ func TestAccessRecorderFlushAndBuildStats(t *testing.T) {
 	if err := json.Unmarshal(res.Body.Bytes(), &got); err != nil {
 		t.Fatalf("decode: %v (%s)", err, res.Body.String())
 	}
-	if got.Downloads.Downloads.Count != 1 || got.Downloads.Downloads.Bytes != 5 {
-		t.Errorf("build stats downloads = %+v, want 1 file / 5 bytes", got.Downloads.Downloads)
+	if got.Downloads.Downloads.Count != 1 || got.Downloads.Downloads.Bytes != 15 {
+		t.Errorf("build stats downloads = %+v, want 1 file / 15 bytes", got.Downloads.Downloads)
 	}
 	if _, _, count, _, _, _ := queryBuildDownload(t, db, "build-1", "downloads", "a.tar.gz"); count != 3 {
 		t.Errorf("fetch_count = %d, want 3", count)
@@ -215,4 +215,56 @@ func TestAccessRecorderNil(t *testing.T) {
 	rec.Record(accessEvent{})
 	rec.Flush()
 	rec.Close()
+}
+
+// A build is credited with the body bytes actually sent: the requested
+// ranges of a 206, nothing for a 304 or a 416, though each still bumps
+// accessed_at as interest in the blob.
+func TestServeBlobCreditsBytesSent(t *testing.T) {
+	inv, db := newTestInventory(t)
+	rec := newAccessRecorder(inv, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	defer rec.Close()
+	u := testUploader(t, "downloads")
+	u.inventory, u.access = inv, rec
+	if put := httptest.NewRecorder(); true {
+		u.put(put, putReq(t, "downloads", "a.tar.gz", "0123456789"))
+		if put.Code != http.StatusCreated {
+			t.Fatalf("put status = %d", put.Code)
+		}
+	}
+	get := func(build string, hdr map[string]string) int {
+		req := httptest.NewRequest(http.MethodGet, "/downloads/a.tar.gz", nil)
+		for k, v := range hdr {
+			req.Header.Set(k, v)
+		}
+		res := httptest.NewRecorder()
+		u.serveBlob(res, req, "a.tar.gz", "m", build)
+		return res.Code
+	}
+	for _, c := range []struct {
+		build string
+		hdr   map[string]string
+		code  int
+		bytes int64
+		found bool
+	}{
+		{"single-range", map[string]string{"Range": "bytes=2-5"}, http.StatusPartialContent, 4, true},
+		{"multi-range", map[string]string{"Range": "bytes=0-0,7-9"}, http.StatusPartialContent, 4, true},
+		{"not-modified", map[string]string{"If-Modified-Since": time.Now().Add(time.Hour).UTC().Format(http.TimeFormat)}, http.StatusNotModified, 0, false},
+		{"unsatisfiable", map[string]string{"Range": "bytes=10-"}, http.StatusRequestedRangeNotSatisfiable, 0, false},
+	} {
+		if _, err := db.Exec(`UPDATE blobs SET accessed_at = 1 WHERE path = 'a.tar.gz'`); err != nil {
+			t.Fatal(err)
+		}
+		if code := get(c.build, c.hdr); code != c.code {
+			t.Fatalf("%s: status = %d, want %d", c.build, code, c.code)
+		}
+		rec.Flush()
+		if bytes, _, _, _, _, ok := queryBuildDownload(t, db, c.build, "downloads", "a.tar.gz"); ok != c.found || bytes != c.bytes {
+			t.Errorf("%s: credited %d bytes (row %v), want %d (row %v)", c.build, bytes, ok, c.bytes, c.found)
+		}
+		if _, _, at, _ := queryBlobRow(t, db, "downloads", "a.tar.gz"); at <= 1 {
+			t.Errorf("%s: accessed_at = %d, want bumped", c.build, at)
+		}
+	}
 }

@@ -88,12 +88,13 @@ func groupChecksum(kind, path string) sql.NullString {
 // attributes each fetch to the requesting build in build_downloads.
 //
 // accessed_at only ever moves forward (max), since a batch may land after a
-// PUT has already set a newer time. For build_downloads, bytes and ms are
-// kept from the first insert only, so a build re-fetching an artifact (its
-// .siginfo sidecar, a retry) doesn't inflate "bytes downloaded" or
-// double-count "time saved"; fetch_count still adds up every fetch. ms is the
-// build_ms recorded when the blob was uploaded (sstate only), looked up
-// inside the INSERT rather than per hit.
+// PUT has already set a newer time. For build_downloads, bytes adds up what
+// each fetch actually sent (a resumed download is its first part plus the
+// rest), while ms is kept from the first insert only, so a build re-fetching
+// an artifact (its .siginfo sidecar, a retry) doesn't double-count "time
+// saved"; fetch_count adds up every fetch. ms is the build_ms recorded when
+// the blob was uploaded (sstate only), looked up inside the INSERT rather
+// than per hit.
 func (b *blobInventory) applyAccessBatch(batch *accessBatch) error {
 	if batch.empty() {
 		return nil
@@ -121,6 +122,7 @@ func (b *blobInventory) applyAccessBatch(batch *accessBatch) error {
 			INSERT INTO build_downloads (buildname, kind, artifact_key, bytes, ms, fetch_count, first_seen, last_seen)
 			VALUES (?, ?, ?, ?, COALESCE((SELECT build_ms FROM blobs WHERE kind = ? AND path = ?), 0), ?, ?, ?)
 			ON CONFLICT (buildname, kind, artifact_key) DO UPDATE SET
+				bytes       = bytes + excluded.bytes,
 				fetch_count = fetch_count + excluded.fetch_count,
 				last_seen   = max(last_seen, excluded.last_seen)`)
 		if err != nil {

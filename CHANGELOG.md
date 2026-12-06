@@ -30,6 +30,9 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `artifact.probed` in the access log and no longer count as a build's
   downloads in the end-of-build summary: builds probe many objects they
   never fetch. They still keep the object from being evicted.
+- The end-of-build summary counts the bytes actually sent: the requested
+  ranges of a partial download, and nothing for a 304, a 416 or a transfer
+  cut short. A download resumed in parts adds up.
 
 ## v0.1.17 - 2026-11-26
 

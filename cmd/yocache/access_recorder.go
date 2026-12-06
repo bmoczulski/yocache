@@ -47,10 +47,10 @@ type accessRecorder struct {
 
 // accessEvent is one hit to record. buildName empty means "touch only": the
 // request carried no build identity, or was a probe (HEAD, batched existence
-// check), so there is nothing to attribute.
+// check) or a GET that sent no body, so there is nothing to attribute.
 type accessEvent struct {
 	kind, path, buildName string
-	size                  int64
+	size                  int64 // body bytes actually sent to the build
 	at                    int64 // Unix seconds, taken when the hit was served
 }
 
@@ -237,10 +237,11 @@ func (b *accessBatch) add(ev accessEvent) {
 	dk := dlKey{ev.buildName, ev.kind, artifact}
 	row, ok := b.downloads[dk]
 	if !ok {
-		row = &dlRow{path: ev.path, bytes: ev.size, first: ev.at, last: ev.at}
+		row = &dlRow{path: ev.path, first: ev.at, last: ev.at}
 		b.downloads[dk] = row
 		b.dlOrder = append(b.dlOrder, dk)
 	}
+	row.bytes += ev.size
 	row.count++
 	row.first = min(row.first, ev.at)
 	row.last = max(row.last, ev.at)
