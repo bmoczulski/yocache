@@ -28,6 +28,12 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Experimental, off by default: `YOCACHE_SSTATE_FETCHER = "1"` makes
   bitbake's per-object sstate check against YoCache cheaper (persistent
   connections, no SSL setup per object): 51 s → 11 s for the same check.
+- Read-only listeners, on by default: `--readonly-addr` (`:6769`, HTTP and
+  hash equivalence over WebSocket) and `--readonly-hashequiv-addr` (`:6766`,
+  raw-TCP hash equivalence). They serve everything the normal ports do but
+  refuse uploads and store no hash-equivalence reports, so builds that must
+  not change the cache can be given a port that enforces it. Set either to
+  `""` to turn it off. Note that two more ports are now open by default.
 
 ### Changed
 - Accelerate HEAD/GET responses by storing access timestamps in batches in a

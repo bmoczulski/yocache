@@ -19,7 +19,7 @@ LABEL org.opencontainers.image.title="YoCache" \
       org.opencontainers.image.source="https://github.com/bmoczulski/yocache" \
       org.opencontainers.image.licenses="Apache-2.0"
 
-EXPOSE 6768 6767
+EXPOSE 6768 6767 6769 6766
 VOLUME ["/var/lib/yocache"]
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
-CMD ["--addr", ":6768", "--hashequiv-addr", ":6767", "--data-dir", "/var/lib/yocache"]
+CMD ["--addr", ":6768", "--hashequiv-addr", ":6767", "--readonly-addr", ":6769", "--readonly-hashequiv-addr", ":6766", "--data-dir", "/var/lib/yocache"]

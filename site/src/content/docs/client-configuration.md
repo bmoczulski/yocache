@@ -38,5 +38,17 @@ on a slow uplink):
 YOCACHE_SKIP_UPLOAD_TYPES = "all"
 ```
 
+**A machine the server must not take writes from**, through the server's
+[read-only port](../server-configuration/#read-only-listeners):
+
+```
+YOCACHE_URL = "http://yourcache.local:6769"
+YOCACHE_SKIP_UPLOAD_TYPES = "all"
+```
+
+The server refuses uploads and stores no hash-equivalence reports from this
+port, whatever the client sets; `YOCACHE_SKIP_UPLOAD_TYPES` only keeps the
+build from trying.
+
 For the server-side flags, see
 [Server configuration](../server-configuration/).

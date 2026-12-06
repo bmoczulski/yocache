@@ -43,6 +43,13 @@ WebSocket on port 6768**:
     and `PUT` (upload) for both `/sstate/…` and `/downloads/…`. This is the
     headline feature: **bitbake has no built-in sstate/DL upload path**, which is
     the gap this project bridges.
+  - Read-only listeners, `--readonly-addr` (`:6769`, HTTP + `/hashequiv`)
+    and `--readonly-hashequiv-addr` (`:6766`, raw TCP), on by default: the
+    same mux behind [readonly.go](cmd/yocache/readonly.go)'s gate (GET/HEAD
+    plus the read-only `POST /api/v1/sstate/exists`, else 405), and a
+    `hashEquiv.readOnly()` view that copies bitbake's own read-only hashserv
+    (`report` answers like `report_readonly` and stores nothing,
+    `report-equiv` drops the connection). Keep new write paths out of it.
 - **Build-side layer** — [meta-yocache/](meta-yocache/), enabled with
   `INHERIT += "yocache"`. Two jobs:
   - [classes/yocache.bbclass](meta-yocache/classes/yocache.bbclass) wires the

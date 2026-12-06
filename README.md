@@ -28,7 +28,7 @@ to one. That gap is what YoCache exists to close.
 With Docker:
 
 ```sh
-docker run -d --name yocache -p 6768:6768 -p 6767:6767 \
+docker run -d --name yocache -p 6766-6769:6766-6769 \
   -v "$PWD/yocache-data":/var/lib/yocache \
   ghcr.io/bmoczulski/yocache:latest
 ```

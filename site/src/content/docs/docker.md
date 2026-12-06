@@ -18,7 +18,9 @@ pulls from. Tags follow the release version without the `v` prefix (e.g.
 
 The container runs as a non-root user (uid `10001`) by default, exposes port
 `6768` (HTTP + hash-equivalence WebSocket) and `6767` (the legacy raw-TCP
-hash-equivalence listener for pre-Scarthgap bitbake), and expects all
+hash-equivalence listener for pre-Scarthgap bitbake), plus their
+[read-only](../server-configuration/#read-only-listeners) counterparts
+`6769` and `6766`, and expects all
 persistent state under a single volume at `/var/lib/yocache` — matching the
 server's own `--data-dir` layout (see
 [Server configuration](../server-configuration/)).
@@ -28,7 +30,7 @@ server's own `--data-dir` layout (see
 ```sh
 mkdir -p ./yocache-data
 docker run -d --name yocache \
-  -p 6768:6768 -p 6767:6767 \
+  -p 6766-6769:6766-6769 \
   -v "$PWD/yocache-data":/var/lib/yocache \
   ghcr.io/bmoczulski/yocache:latest
 ```
@@ -44,7 +46,7 @@ disk are owned by you, not uid `10001`), pass `--user`:
 ```sh
 docker run -d --name yocache \
   --user "$(id -u):$(id -g)" \
-  -p 6768:6768 -p 6767:6767 \
+  -p 6766-6769:6766-6769 \
   -v "$PWD/yocache-data":/var/lib/yocache \
   ghcr.io/bmoczulski/yocache:latest
 ```
@@ -59,7 +61,7 @@ Works the same way, rootless by default:
 ```sh
 mkdir -p ./yocache-data
 podman run -d --name yocache \
-  -p 6768:6768 -p 6767:6767 \
+  -p 6766-6769:6766-6769 \
   -v "$PWD/yocache-data":/var/lib/yocache:Z \
   docker.io/moczulski/yocache:latest
 ```
@@ -82,8 +84,10 @@ services:
     image: ghcr.io/bmoczulski/yocache:latest
     restart: unless-stopped
     ports:
-      - "6768:6768"
-      - "6767:6767"
+      - "6768:6768"   # HTTP: sstate, downloads, uploads, dashboard, hash equivalence (WebSocket)
+      - "6767:6767"   # hash equivalence over raw TCP, for pre-Scarthgap bitbake
+      - "6769:6769"   # read-only HTTP: like 6768, but refuses uploads and hash-equivalence reports
+      - "6766:6766"   # read-only hash equivalence over raw TCP
     volumes:
       - yocache-data:/var/lib/yocache
 
@@ -107,7 +111,7 @@ instead (see the full list in
 docker run -d --name yocache \
   -e YOCACHE_QUOTA=500GiB \
   -e YOCACHE_EVICT=lru \
-  -p 6768:6768 -p 6767:6767 \
+  -p 6766-6769:6766-6769 \
   -v "$PWD/yocache-data":/var/lib/yocache \
   ghcr.io/bmoczulski/yocache:latest
 ```

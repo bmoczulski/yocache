@@ -73,6 +73,8 @@ type sstateMeta struct {
 func main() {
 	addr := flag.String("addr", ":6768", "address the HTTP server listens on")
 	hashEquivTCPAddr := flag.String("hashequiv-addr", ":6767", "address the raw-TCP OEHASHEQUIV listener binds; empty disables it")
+	readOnlyHashEquivTCPAddr := flag.String("readonly-hashequiv-addr", ":6766", "address of a second raw-TCP OEHASHEQUIV listener that refuses hash-equivalence reports; empty disables it")
+	readOnlyAddr := flag.String("readonly-addr", ":6769", "address of a second HTTP listener that refuses every write (uploads, hash-equivalence reports); empty disables it")
 	hashEquivMode := flag.String("hash-equivalence", "on", "hash-equivalence `mode`: on (only advertise unihashes whose sstate archive is stored here), off (no hash-equivalence listeners), only (hash equivalence without checking archives; all blob requests are refused)")
 	dataDir := flag.String("data-dir", "var", "root directory for all persistent state: operational database, blob stores, and audit logs")
 	quotaStr := flag.String("quota", "0", "total storage quota for all blob stores (e.g. 500MiB, 10GB); 0 means unlimited")
@@ -347,8 +349,15 @@ func main() {
 	he := newHashEquiv(store, log, ledger)
 	he.metrics = met
 	met.register(newHashEquivStatsCollector(he.stats))
+	heRO := he.readOnly()
 	if *hashEquivMode != "off" {
-		mux.HandleFunc("/hashequiv", he.handle)
+		mux.HandleFunc("/hashequiv", func(w http.ResponseWriter, r *http.Request) {
+			if isReadOnly(r) {
+				heRO.handle(w, r)
+				return
+			}
+			he.handle(w, r)
+		})
 	}
 
 	// Build telemetry sink. Nothing on the client side calls this anymore —
@@ -503,41 +512,63 @@ func main() {
 		log.Error("gzhttp wrapper init", "err", err)
 		os.Exit(1)
 	}
-	compressed := met.instrumentHTTP(mux, withForwardedClient(trusted, gzWrap(mux)))
 	if len(trusted) > 0 {
 		log.Info("trusting X-Forwarded-For from reverse proxies", "proxies", fmt.Sprint(trusted))
 	}
-
-	srv := &http.Server{
-		Addr: *addr,
-		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Server", "yocache/"+ver.Version)
-			compressed.ServeHTTP(w, r)
-		}),
-		ReadHeaderTimeout: 10 * time.Second,
+	newServer := func(addr string, h http.Handler) *http.Server {
+		compressed := met.instrumentHTTP(mux, withForwardedClient(trusted, gzWrap(h)))
+		return &http.Server{
+			Addr: addr,
+			Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Server", "yocache/"+ver.Version)
+				compressed.ServeHTTP(w, r)
+			}),
+			ReadHeaderTimeout: 10 * time.Second,
+		}
 	}
 
-	// Run the listener in the background so main can wait on a shutdown signal.
-	errCh := make(chan error, 1)
-	go func() {
-		log.Info("yocache listening", "addr", *addr)
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			errCh <- err
+	// Run the listeners in the background so main can wait on a shutdown signal.
+	errCh := make(chan error, 4)
+	servers := []*http.Server{newServer(*addr, mux)}
+	if *readOnlyAddr != "" {
+		servers = append(servers, newServer(*readOnlyAddr, readOnlyGate(mux)))
+	}
+	for i, srv := range servers {
+		msg := "yocache listening"
+		if i > 0 {
+			msg = "yocache read-only listening"
 		}
-	}()
+		go func() {
+			log.Info(msg, "addr", srv.Addr)
+			if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				errCh <- err
+			}
+		}()
+	}
 
-	// Raw-TCP OEHASHEQUIV listener, a second port for pre-Scarthgap bitbake
-	// (see hashequiv_tcp.go). Opt out with --hashequiv-addr "".
-	var heTCP *heqTCPServer
-	if *hashEquivTCPAddr != "" && *hashEquivMode != "off" {
-		ln, err := net.Listen("tcp", *hashEquivTCPAddr)
+	// Raw-TCP OEHASHEQUIV listeners, for pre-Scarthgap bitbake (see
+	// hashequiv_tcp.go), read-write and read-only. Opt out of either with an
+	// empty --hashequiv-addr / --readonly-hashequiv-addr.
+	var heTCPs []*heqTCPServer
+	for _, l := range []struct {
+		addr, msg string
+		h         *hashEquiv
+	}{
+		{*hashEquivTCPAddr, "hashequiv TCP listening", he},
+		{*readOnlyHashEquivTCPAddr, "hashequiv read-only TCP listening", heRO},
+	} {
+		if l.addr == "" || *hashEquivMode == "off" {
+			continue
+		}
+		ln, err := net.Listen("tcp", l.addr)
 		if err != nil {
-			log.Error("cannot start hashequiv TCP listener", "addr", *hashEquivTCPAddr, "err", err)
+			log.Error("cannot start hashequiv TCP listener", "addr", l.addr, "err", err)
 			os.Exit(1)
 		}
-		heTCP = newHeqTCPServer(ln, he, log)
+		heTCP := newHeqTCPServer(ln, l.h, log)
+		heTCPs = append(heTCPs, heTCP)
 		go func() {
-			log.Info("hashequiv TCP listening", "addr", *hashEquivTCPAddr)
+			log.Info(l.msg, "addr", l.addr)
 			if err := heTCP.serve(); err != nil {
 				errCh <- err
 			}
@@ -554,11 +585,13 @@ func main() {
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	if err := srv.Shutdown(shutdownCtx); err != nil {
-		log.Error("graceful shutdown failed", "err", err)
-		os.Exit(1)
+	for _, srv := range servers {
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			log.Error("graceful shutdown failed", "addr", srv.Addr, "err", err)
+			os.Exit(1)
+		}
 	}
-	if heTCP != nil {
+	for _, heTCP := range heTCPs {
 		heTCP.shutdown(15 * time.Second)
 	}
 	bgTasks.Wait()

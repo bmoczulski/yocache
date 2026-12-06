@@ -21,6 +21,8 @@ which wins over the compiled-in default.
 | --- | --- | --- | --- |
 | `--addr` | `YOCACHE_ADDR` | `:6768` | Address the HTTP server listens on. |
 | `--hashequiv-addr` | `YOCACHE_HASHEQUIV_ADDR` | `:6767` | Address a second, dedicated raw-TCP hash-equivalence listener binds to — for pre-Scarthgap bitbake (Dunfell and earlier), whose hash-equivalence client has no `ws://` support. On by default; set to `""` to disable it. |
+| `--readonly-addr` | `YOCACHE_READONLY_ADDR` | `:6769` | Address of a second HTTP listener that serves everything `--addr` does but refuses every write: uploads and hash-equivalence reports. See [Read-only listeners](#read-only-listeners). On by default; set to `""` to disable it. |
+| `--readonly-hashequiv-addr` | `YOCACHE_READONLY_HASHEQUIV_ADDR` | `:6766` | The read-only counterpart of `--hashequiv-addr`, for pre-Scarthgap bitbake. On by default (off with `--hash-equivalence off`); set to `""` to disable it. |
 | `--hash-equivalence` | `YOCACHE_HASH_EQUIVALENCE` | `on` | `on`: serve hash equivalence, but only hand out a unihash whose sstate archive this server stores, and delete entries whose archive is gone at startup. That stops builds from being sent after archives that aren't there, which costs a recheck of everything downstream and a rebuild anyway. `off`: no hash-equivalence listeners at all (neither the WebSocket endpoint nor `--hashequiv-addr`); set `BB_HASHSERVE` on the clients yourself, since the layer points it at this server by default. `only`: hash equivalence without the archive check, for sstate kept somewhere else (a shared `SSTATE_DIR`, another mirror); every sstate and downloads request gets a 404, so set `YOCACHE_SKIP_UPLOAD_TYPES = "all"` on the clients to stop them uploading. |
 | `--data-dir` | `YOCACHE_DATA_DIR` | `var` | Root directory for all persistent state: the operational database (`yocache.db`), the blob stores (`downloads/`, `sstate/`), and the audit logs (`yocache.ledger.jsonl`, `yocache.access.jsonl`). |
 | `--quota` | `YOCACHE_QUOTA` | `0` (unlimited) | Total storage cap for all cached artifacts, e.g. `500GiB`. When full, eviction (below) frees space on demand. |
@@ -34,6 +36,40 @@ which wins over the compiled-in default.
 
 Both logs are plain JSONL — one JSON object per line — so they're easy to
 inspect with `jq` or load into any analytics tool.
+
+## Read-only listeners
+
+The read-only ports let you hand the cache to builds that must never change
+it (developer machines, untrusted CI) with a server-side guarantee instead
+of a client setting someone can forget. Give those builds the read-only
+port and leave the writable one to the machines that feed the cache; use a
+firewall or a reverse proxy to keep the two groups apart.
+
+On `--readonly-addr`:
+
+- `GET` and `HEAD` work as usual: sstate, downloads, stats, metrics, the
+  dashboard.
+- `POST /api/v1/sstate/exists` works too, since it only reads.
+- Any other request (uploads, other `POST`s) gets `405 Method Not Allowed`.
+
+Hash equivalence on both read-only ports (the `/hashequiv` WebSocket on
+`--readonly-addr`, and `--readonly-hashequiv-addr`) behaves as bitbake's own
+hash-equivalence server does when started read-only:
+
+- Lookups work as usual.
+- A `report` stores nothing. The answer is the unihash of an earlier task
+  with the same output, if this server knows one, or else the build's own
+  unihash. Builds still benefit from equivalences the cache already has, and
+  log no warning.
+- A `report-equiv` closes the connection without an answer. bitbake
+  reconnects, retries a few times, and logs a warning, but the build goes
+  on. It only sends one when a hash changes mid-build for a task already
+  restored from sstate, so this is rare.
+
+Builds pointed at a read-only port should set
+`YOCACHE_SKIP_UPLOAD_TYPES = "all"` (see
+[Client configuration](../client-configuration/#common-setups)); otherwise
+each upload they try fails with a `405` and a note in the build log.
 
 ## Health and stats endpoints
 
