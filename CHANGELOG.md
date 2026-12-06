@@ -40,6 +40,8 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `meta-yocache` declares `whinlatter` (Yocto 5.3) in
   `LAYERSERIES_COMPAT_yocache`, the release it skipped between walnascar and
   wrynose, and the first with `bitbake-setup`.
+- `meta-yocache` is compatible with garburn (Yocto 6.2, in development on
+  OE-core master).
 
 ### Changed
 - Accelerate HEAD/GET responses by storing access timestamps in batches in a

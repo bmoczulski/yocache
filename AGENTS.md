@@ -254,7 +254,10 @@ release side effects. The release job fails outright if `CHANGELOG.md` has no
 `Unreleased` entries, so see the convention below.
 
 **Declaring a Yocto release compatible** (adding it to `LAYERSERIES_COMPAT`
-in [meta-yocache/conf/layer.conf](meta-yocache/conf/layer.conf)), and after
+in [layer-pre-garburn.inc](meta-yocache/conf/layer-pre-garburn.inc), or in
+[layer-garburn.inc](meta-yocache/conf/layer-garburn.inc) from garburn on:
+[layer.conf](meta-yocache/conf/layer.conf) picks one, since garburn's bitbake
+reads layer.conf in a new, incompatible way), and after
 any change to `_yocache_sstate_relpath` in yocache.bbclass: run
 [testdata/yocto/check-sstate-naming.sh](testdata/yocto/check-sstate-naming.sh).
 The batched setscene check (`YOCACHE_BATCH_HASHCHECK`) names sstate objects

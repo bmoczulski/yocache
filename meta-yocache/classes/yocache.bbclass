@@ -22,6 +22,11 @@
 # local.conf / site.conf; this weak default just keeps the class self-contained.
 YOCACHE_URL ??= "http://localhost:6768"
 
+# The layer's lib/ dir, put on sys.path by the handlers below. layer.conf sets
+# it up to blacksail; from garburn on, bitbake drops variables set in
+# layer.conf, but sets LAYERDIR_yocache globally (see conf/layer-garburn.inc).
+YOCACHE_LAYER_LIBDIR ??= "${LAYERDIR_yocache}/lib"
+
 # --- Hash-equivalence (BB_HASHSERVE) default -------------------------------
 # Point bitbake's hash-equivalence at this yocache instance unless the user
 # already set BB_HASHSERVE somewhere (local.conf/site.conf/a distro conf):

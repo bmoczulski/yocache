@@ -18,8 +18,8 @@
 #             or bare [example-project/openembedded-core]; to make one:
 #             git clone --bare https://git.openembedded.org/openembedded-core
 #   FETCH     set to 1 to `git fetch` OE_REPO first (needs network)
-#   RELEASES  releases to check [LAYERSERIES_COMPAT_yocache from
-#             meta-yocache/conf/layer.conf, plus master]
+#   RELEASES  releases to check [LAYERSERIES_COMPAT from meta-yocache's
+#             conf/layer-*.inc, plus master]
 #   BBCLASS   the yocache.bbclass to check [<repo>/meta-yocache/classes/yocache.bbclass]
 # Exit status: 0 all pass, 1 a release names objects differently, 2 can't run.
 set -euo pipefail
@@ -27,7 +27,7 @@ HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/../.." && pwd)
 OE_REPO=${OE_REPO:-$HERE/example-project/openembedded-core}
 BBCLASS=${BBCLASS:-$REPO/meta-yocache/classes/yocache.bbclass}
 if [ -z "${RELEASES:-}" ]; then
-	RELEASES="$(sed -n 's/^LAYERSERIES_COMPAT_yocache *= *"\(.*\)"/\1/p' "$REPO/meta-yocache/conf/layer.conf") master"
+	RELEASES="$(sed -n 's/^LAYERSERIES_COMPAT\(_yocache\)\? *= *"\(.*\)"/\2/p' "$REPO"/meta-yocache/conf/layer-*.inc | tr '\n' ' ')master"
 fi
 git -C "$OE_REPO" rev-parse --git-dir >/dev/null 2>&1 \
 	|| { echo "no openembedded-core clone at $OE_REPO (set OE_REPO, see the header)" >&2; exit 2; }
