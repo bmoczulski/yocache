@@ -51,6 +51,10 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   ranges of a partial download, and nothing for a 304, a 416 or a transfer
   cut short. A download resumed in parts adds up.
 
+### Fixed
+- Builds no longer warn "No bb files in default matched
+  BBFILE_PATTERN_yocache": the layer has no recipes, and now says so.
+
 ## v0.1.17 - 2026-11-26
 
 ### Added
