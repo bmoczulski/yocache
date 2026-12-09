@@ -7,6 +7,11 @@ on:
       - 'notes/**'
       - 'slides.md'
       - 'site/**'
+      # Docker Hub description only: dockerhub-description.yml republishes it
+      # on its own, so it needs no release (and has no changelog entry).
+      - '.github/registry/**'
+      - '.github/scripts/registry-overview.sh'
+      - '.github/workflows/dockerhub-description.yml'
 permissions:
   contents: write
   packages: write
