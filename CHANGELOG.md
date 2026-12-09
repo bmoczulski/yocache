@@ -5,6 +5,17 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## Unreleased
 
+### Highlights
+- Prometheus metrics at `/metrics`, with a ready-made Grafana dashboard.
+- Batched sstate existence check, on by default: the setscene check of
+  `bitbake -n world` takes 0.11 s instead of 51 s.
+- Read-only listeners (`:6769`, `:6766`) for builds that must not write to
+  the cache. Two more ports are now open by default.
+- `bitbake-setup` support through a `yocache/client` fragment.
+- Yocto Garburn (6.2) compatibility, Whinlatter retrofitted too.
+- HEAD/GET served ~12x faster; the end-of-build summary counts only bytes
+  actually sent, not probes.
+
 ### Added
 - Prometheus metrics at `GET /metrics`, for Grafana: cache hits, misses,
   uploads and evictions per store, store sizes and quota use, HTTP request
