@@ -5,6 +5,8 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## Unreleased
 
+## v0.2.0 - 2026-12-09
+
 ### Highlights
 - Prometheus metrics at `/metrics`, with a ready-made Grafana dashboard.
 - Batched sstate existence check, on by default: the setscene check of
