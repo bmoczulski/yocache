@@ -799,6 +799,35 @@ yocache_notify_sstate[vardepsexclude] += "BB_TASKDEPDATA"
 # the mirror tarballs (git2_*/gitshallow_*) and the plain SRC_URI downloads.
 # Reconstructs the Fetch object the same way base_do_fetch does, then notifies
 # whichever of each url's localpath/fullmirror/fullshallow exist on disk.
+# bitbake 1.46 (dunfell) predates Fetch.expanded_urldata() and
+# FetchMethod.implicit_urldata(), so list a gitsm:// URL's submodules, nested
+# ones too, the way 1.48's GitSM.implicit_urldata() later did: through the
+# process_submodules() walker that 1.46's GitSM.download() itself uses.
+def _yocache_implicit_urldata(fetch_cls, ud, d):
+    import os
+    method = ud.method
+    if not hasattr(method, "process_submodules"):
+        return []
+    urldata = []
+    def add_submodule(ud, url, module, modpath, workdir, ld):
+        url += ";bareclone=1;nobranch=1"
+        sub = fetch_cls([url], ld, cache=False)
+        for su in sub.urls:
+            urldata.append(sub.ud[su])
+            urldata.extend(_yocache_implicit_urldata(fetch_cls, sub.ud[su], ld))
+    if os.path.isdir(ud.clonedir):
+        method.process_submodules(ud, ud.clonedir, add_submodule, d)
+    elif getattr(ud, "shallow", False) and os.path.exists(ud.fullshallow):
+        # Only the shallow tarball was fetched: its .gitmodules is inside.
+        import shutil, subprocess, tempfile
+        tmpdir = tempfile.mkdtemp(dir=d.getVar("DL_DIR"))
+        try:
+            subprocess.check_call(["tar", "-xzf", ud.fullshallow], cwd=tmpdir)
+            method.process_submodules(ud, tmpdir, add_submodule, d)
+        finally:
+            shutil.rmtree(tmpdir)
+    return urldata
+
 python yocache_notify_dl () {
     import os, sys
     _yclib = d.getVar('YOCACHE_LAYER_LIBDIR')
@@ -833,7 +862,8 @@ python yocache_notify_dl () {
         # so its mirror tarballs are not in fetcher.urls; expanded_urldata()
         # adds them (recursively). Expanded one URL at a time so a failure
         # there costs only that URL's submodules, not the whole recipe.
-        # bitbake < 1.48 (dunfell) has no expanded_urldata: top level only.
+        # bitbake < 1.48 (dunfell) has no expanded_urldata, see
+        # _yocache_implicit_urldata.
         urldata = []
         for u in fetcher.urls:
             try:
@@ -841,6 +871,7 @@ python yocache_notify_dl () {
                     urldata += fetcher.expanded_urldata([u])
                 else:
                     urldata.append(fetcher.ud[u])
+                    urldata += _yocache_implicit_urldata(fetch2.Fetch, fetcher.ud[u], d)
             except Exception as _e:
                 bb.warn("yocache: listing implicit downloads of %s failed: %s" % (u, _e))
                 urldata.append(fetcher.ud[u])
