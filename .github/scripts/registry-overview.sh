@@ -50,6 +50,13 @@ fi
 
 table=$(printf '%s\n' "$table" | sed -E 's/^\|[^|]*\|/|/')
 
+# An in-page anchor (#x, or ./#x) means the page it was written on, which
+# differs per source once they are spliced into one registry page — so pin
+# each to its own page here, before the sources lose their identity.
+pin_anchors() { sed -E "s|\]\((\./)?#|](${site_url}/$1/#|g"; }
+body=$(printf '%s\n' "$body" | pin_anchors docker)
+table=$(printf '%s\n' "$table" | pin_anchors server-configuration)
+
 out=$(printf '%s\n%s\n\n%s\n\n%s\n\n%s\n' \
 	"$(cat "$header")" "$body" "$(cat "$settings")" "$table" "$(cat "$footer")")
 
