@@ -5,6 +5,15 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## Unreleased
 
+### Fixed
+- `gitsm://` sources: the mirror tarballs of git submodules (nested ones
+  too) are now uploaded along with the parent repository's, so a later
+  build with an empty `DL_DIR` gets them from yocache instead of upstream.
+  With `BB_FETCH_PREMIRRORONLY = "1"`, recipes such as `p11-kit` now fetch
+  completely from yocache up to Scarthgap; from Wrynose on, bitbake itself
+  refuses to fetch any gitsm:// submodule from a premirror in that mode
+  (bitbake commit 1b1321f2b6), so those builds still fail there.
+
 ## v0.2.0 - 2026-12-09
 
 ### Highlights
