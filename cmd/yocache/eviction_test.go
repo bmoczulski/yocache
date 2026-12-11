@@ -304,34 +304,55 @@ func TestLRUPolicyEvictUnknownKind(t *testing.T) {
 // --- Group eviction + hash-equiv cleanup tests ---
 
 func TestLRUPolicyEvictGroupTogether(t *testing.T) {
-	dir := t.TempDir()
-	qt := &quotaTracker{limit: 10000}
+	// Unsigned sstate is an archive plus its .siginfo; signed sstate adds a
+	// .sig. Either way the whole group must go in one pass.
+	for _, signed := range []bool{false, true} {
+		name := "unsigned"
+		if signed {
+			name = "signed"
+		}
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			qt := &quotaTracker{limit: 10000}
 
-	archivePath := "sstate:ninja-native::1.13.2:r0::14:37001365f620ee00a3177d608f4c5a428edd973c714942c7fea891040660ba34_patch.tar.zst"
-	siginfoPath := archivePath + ".siginfo"
-	writeTestBlob(t, dir, archivePath, make([]byte, 1000))
-	writeTestBlob(t, dir, siginfoPath, make([]byte, 20))
+			archivePath := "sstate:ninja-native::1.13.2:r0::14:37001365f620ee00a3177d608f4c5a428edd973c714942c7fea891040660ba34_patch.tar.zst"
+			siginfoPath := archivePath + ".siginfo"
+			sigPath := archivePath + ".sig"
+			writeTestBlob(t, dir, archivePath, make([]byte, 1000))
+			writeTestBlob(t, dir, siginfoPath, make([]byte, 20))
 
-	p, inv := newTestLRUPolicy(t, dir, qt)
-	// The siginfo is much colder than the archive — under plain per-row LRU
-	// it alone would be picked first, orphaning the archive. Grouped
-	// eviction must take both together, in one pass, for a small ask.
-	insertBlobAt(t, inv.db, "sstate", siginfoPath, 20, 50)
-	insertBlobAt(t, inv.db, "sstate", archivePath, 1000, 500)
-	qt.used.Store(1020)
+			p, inv := newTestLRUPolicy(t, dir, qt)
+			// The siginfo is much colder than the archive — under plain
+			// per-row LRU it alone would be picked first, orphaning the
+			// archive. Grouped eviction must take every member together, in
+			// one pass, for a small ask.
+			insertBlobAt(t, inv.db, "sstate", siginfoPath, 20, 50)
+			insertBlobAt(t, inv.db, "sstate", archivePath, 1000, 500)
+			want := int64(1020)
+			if signed {
+				writeTestBlob(t, dir, sigPath, make([]byte, 5))
+				insertBlobAt(t, inv.db, "sstate", sigPath, 5, 300)
+				want += 5
+			}
+			qt.used.Store(want)
 
-	freed, err := p.Evict(10)
-	if err != nil {
-		t.Fatalf("Evict: %v", err)
-	}
-	if freed != 1020 {
-		t.Errorf("freed = %d, want 1020 (both siblings evicted together)", freed)
-	}
-	if _, err := os.Stat(filepath.Join(dir, archivePath)); !os.IsNotExist(err) {
-		t.Error("archive still on disk — group eviction left a sibling behind")
-	}
-	if _, err := os.Stat(filepath.Join(dir, siginfoPath)); !os.IsNotExist(err) {
-		t.Error("siginfo still on disk")
+			freed, err := p.Evict(10)
+			if err != nil {
+				t.Fatalf("Evict: %v", err)
+			}
+			if freed != want {
+				t.Errorf("freed = %d, want %d (all siblings evicted together)", freed, want)
+			}
+			if _, err := os.Stat(filepath.Join(dir, archivePath)); !os.IsNotExist(err) {
+				t.Error("archive still on disk — group eviction left a sibling behind")
+			}
+			if _, err := os.Stat(filepath.Join(dir, siginfoPath)); !os.IsNotExist(err) {
+				t.Error("siginfo still on disk")
+			}
+			if _, err := os.Stat(filepath.Join(dir, sigPath)); !os.IsNotExist(err) {
+				t.Error("sig still on disk")
+			}
+		})
 	}
 }
 
