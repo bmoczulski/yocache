@@ -22,11 +22,11 @@ where things get awkward:
 
 ## What YoCache does about it
 
-YoCache is a **writable** cache server. The `meta-yocache` layer hooks into
-your builds so that whenever a machine downloads a source archive or produces
-an sstate object the cache doesn't have yet, it uploads it — automatically,
-in the background, while the build runs. The next machine to need that
-artifact gets it from the cache.
+YoCache is a **self-hosted**, **writable** cache server. The `meta-yocache`
+layer hooks into your builds so that whenever a machine downloads a source
+archive or produces an sstate object the cache doesn't have yet, it uploads
+it — automatically, in the background, while the build runs. The next
+machine to need that artifact gets it from the cache.
 
 ![One machine's build uploads new sstate and downloads to YoCache; every other developer and CI node fetches them back.](../../assets/team-cache-flow.svg)
 
@@ -58,3 +58,23 @@ HTTP mirror never could:
 - **An escape hatch for bad artifacts.** If one recipe is known to produce
   broken sstate, block it by name on the server and the cache ignores it
   while everything else keeps working.
+
+## Why self-hosted
+
+YoCache is software you run, not a service you sign up for. That's a
+deliberate choice:
+
+- **Your code stays yours.** sstate objects are your compiled software,
+  proprietary layers included, and the downloads directory holds every
+  source you build from. Neither has to leave your network or be handed to
+  a third party.
+- **Speed comes from being close.** A Yocto build pulls gigabytes of sstate.
+  A server on the same LAN as your builders serves it faster than anything
+  across the internet, with no egress bill.
+- **Nothing between you and your cache.** No accounts, no subscription, no
+  vendor whose outage or price change stops your builds. One binary or one
+  container, on hardware you already have.
+- **You set the rules.** How much disk it gets, what it evicts, which
+  recipes it refuses, which machines reach the upload port and which only
+  the [read-only](../server-configuration/#read-only-listeners) one: all of
+  it is your configuration, not someone else's policy.

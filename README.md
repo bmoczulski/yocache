@@ -4,7 +4,9 @@ Sharing Yocto sstate-cache and downloads with your development team?
 
 Forget rsync sessions to an HTTP server. YoCache hooks into your bitbake
 builds, uploads artifacts automatically, and serves them back to everyone
-— one line of config away.
+— one line of config away. It's self-hosted: you run it on your own
+hardware, and your sstate and downloads stay on your own network and
+infrastructure.
 
 **[Documentation](https://yocache.dev)** ·
 [Getting started](https://yocache.dev/getting-started/) ·
@@ -13,8 +15,8 @@ builds, uploads artifacts automatically, and serves them back to everyone
 
 ## What it is
 
-- **A server** — one static binary, or a container: a shared, *writable*
-  sstate + downloads mirror with hash-equivalence built in.
+- **A self-hosted server** — one static binary, or a container: a shared,
+  *writable* sstate + downloads mirror with hash-equivalence built in.
 - **A bitbake layer** (`meta-yocache`) — wires the mirrors up and uploads
   artifacts the moment they're produced.
 
