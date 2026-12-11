@@ -31,15 +31,21 @@ With Docker:
 
 ```sh
 docker run -d --name yocache -p 6766-6769:6766-6769 \
+  -e YOCACHE_QUOTA=500GiB -e YOCACHE_EVICT=lru-sstate \
   -v "$PWD/yocache-data":/var/lib/yocache \
   ghcr.io/bmoczulski/yocache:latest
 ```
+
+`YOCACHE_QUOTA` caps the cache at 500 GiB and `YOCACHE_EVICT=lru-sstate`
+makes room by dropping the least-recently-used sstate objects, while source
+downloads are kept for good: sstate can always be rebuilt, but an upstream
+tarball can vanish. Leave both out and the cache grows until the disk is full.
 
 Or grab a binary from the
 [Releases](https://github.com/bmoczulski/yocache/releases) page and run it:
 
 ```sh
-./yocache
+./yocache --quota 500GiB --evict lru-sstate
 ```
 
 Either way, check it's up:

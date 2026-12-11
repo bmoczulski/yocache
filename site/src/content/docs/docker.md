@@ -30,10 +30,18 @@ server's own `--data-dir` layout (see
 ```sh
 mkdir -p ./yocache-data
 docker run -d --name yocache \
+  -e YOCACHE_QUOTA=500GiB \
+  -e YOCACHE_EVICT=lru-sstate \
   -p 6766-6769:6766-6769 \
   -v "$PWD/yocache-data":/var/lib/yocache \
   ghcr.io/bmoczulski/yocache:latest
 ```
+
+`YOCACHE_QUOTA` caps the cache at 500 GiB and `YOCACHE_EVICT=lru-sstate`
+makes room by dropping the least-recently-used sstate objects, while source
+downloads are kept for good: sstate can always be rebuilt, but an upstream
+tarball can vanish. Size the quota to your disk; leave both out and the
+cache grows until the disk is full.
 
 The container starts as root just long enough to make sure
 `./yocache-data` is owned by uid `10001`, then drops privileges before
@@ -61,6 +69,8 @@ Works the same way, rootless by default:
 ```sh
 mkdir -p ./yocache-data
 podman run -d --name yocache \
+  -e YOCACHE_QUOTA=500GiB \
+  -e YOCACHE_EVICT=lru-sstate \
   -p 6766-6769:6766-6769 \
   -v "$PWD/yocache-data":/var/lib/yocache:Z \
   docker.io/moczulski/yocache:latest
@@ -83,6 +93,9 @@ services:
   yocache:
     image: ghcr.io/bmoczulski/yocache:latest
     restart: unless-stopped
+    environment:
+      YOCACHE_QUOTA: 500GiB
+      YOCACHE_EVICT: lru-sstate
     ports:
       - "6768:6768"   # HTTP: sstate, downloads, uploads, dashboard, hash equivalence (WebSocket)
       - "6767:6767"   # hash equivalence over raw TCP, for pre-Scarthgap bitbake
