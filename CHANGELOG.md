@@ -5,6 +5,8 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## Unreleased
 
+## v0.2.1 - 2026-12-11
+
 ### Fixed
 - `gitsm://` sources: the mirror tarballs of git submodules (nested ones
   too) are now uploaded along with the parent repository's, so a later
