@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -403,5 +404,156 @@ func TestBlobInventoryReconcileNoop(t *testing.T) {
 	}
 	if removed != 0 {
 		t.Errorf("removed = %d, want 0 when every row has a backing file", removed)
+	}
+}
+
+func recipeBuildMS(t *testing.T, db *sql.DB, pn, build string) int64 {
+	t.Helper()
+	var ms int64
+	err := db.QueryRow(`SELECT build_ms FROM recipe_builds WHERE pn = ? AND buildname = ?`, pn, build).Scan(&ms)
+	if errors.Is(err, sql.ErrNoRows) {
+		return -1
+	}
+	if err != nil {
+		t.Fatalf("query recipe_builds %s/%s: %v", pn, build, err)
+	}
+	return ms
+}
+
+// TestUpsertKeepsRecipeBuildTotals checks the running total a build spent on
+// a recipe: every archive adds its build_ms once; sidecars (which repeat
+// their archive's), re-uploads of a stored path and blobs without a build
+// name or build_ms add nothing; builds and recipes are kept apart.
+func TestUpsertKeepsRecipeBuildTotals(t *testing.T) {
+	inv, db := newTestInventory(t)
+	const sysroot = "aa/bb/sstate:zlib-native::1.3:r0::14:aaaa_populate_sysroot.tar.zst"
+	const lic = "cc/dd/sstate:zlib-native::1.3:r0::14:cccc_populate_lic.tar.zst"
+	for _, u := range []struct {
+		path, build    string
+		buildMS, rebMS int64
+	}{
+		{sysroot, "b1", 900, 3456},
+		{sysroot + ".siginfo", "b1", 900, -1},
+		{sysroot + ".sig", "b1", 900, -1},
+		{lic, "b1", 2500, -1},
+		{lic, "b1", 2500, -1}, // stored again: no second credit
+		{"ee/ff/sstate:quilt-native::0.67:r0::14:eeee_populate_sysroot.tar.zst", "b1", 70, -1},
+		{"ee/ff/sstate:zlib-native::1.3:r0::14:ffff_populate_sysroot.tar.zst", "b2", 1000, -1},
+		{"ab/cd/sstate:zlib-native::1.3:r0::14:abcd_package.tar.zst", "", 500, -1},
+		{"ab/ce/sstate:zlib-native::1.3:r0::14:abce_package.tar.zst", "b1", -1, -1},
+	} {
+		if err := inv.Upsert("sstate", u.path, 10, u.build, u.buildMS, u.rebMS); err != nil {
+			t.Fatalf("Upsert %s: %v", u.path, err)
+		}
+	}
+	for _, c := range []struct {
+		pn, build string
+		want      int64
+	}{
+		{"zlib-native", "b1", 900 + 2500},
+		{"quilt-native", "b1", 70},
+		{"zlib-native", "b2", 1000},
+	} {
+		if got := recipeBuildMS(t, db, c.pn, c.build); got != c.want {
+			t.Errorf("recipe_builds %s/%s = %d, want %d", c.pn, c.build, got, c.want)
+		}
+	}
+	var pn sql.NullString
+	if err := db.QueryRow(`SELECT pn FROM blobs WHERE path = ?`, sysroot+".siginfo").Scan(&pn); err != nil {
+		t.Fatal(err)
+	}
+	if pn.String != "zlib-native" {
+		t.Errorf("sidecar pn = %+v, want zlib-native", pn)
+	}
+}
+
+// TestPruneRecipeBuilds checks a total outlives evictions of some of its
+// archives and goes only once none of them is left.
+func TestPruneRecipeBuilds(t *testing.T) {
+	inv, db := newTestInventory(t)
+	a := "aa/bb/sstate:zlib-native::1.3:r0::14:aaaa_populate_sysroot.tar.zst"
+	b := "cc/dd/sstate:zlib-native::1.3:r0::14:cccc_package.tar.zst"
+	for _, p := range []string{a, b} {
+		if err := inv.Upsert("sstate", p, 10, "b1", 100, -1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	prune := func() {
+		t.Helper()
+		if _, err := inv.PruneRecipeBuilds(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := inv.Remove("sstate", a); err != nil {
+		t.Fatal(err)
+	}
+	prune()
+	if got := recipeBuildMS(t, db, "zlib-native", "b1"); got != 200 {
+		t.Errorf("after evicting one archive: total = %d, want 200 (kept whole)", got)
+	}
+	if err := inv.Remove("sstate", b); err != nil {
+		t.Fatal(err)
+	}
+	prune()
+	if got := recipeBuildMS(t, db, "zlib-native", "b1"); got != -1 {
+		t.Errorf("after evicting all: total = %d, want row gone", got)
+	}
+}
+
+// TestMigrationBackfillsRecipeBuilds is TestMigrationBackfillsSstateChecksum
+// for migration 7: pn from the file name, agreeing with sstatePN, and the
+// per-recipe totals from archives only.
+func TestMigrationBackfillsRecipeBuilds(t *testing.T) {
+	db, err := openOperationalDB(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatalf("openOperationalDB: %v", err)
+	}
+	t.Cleanup(func() { db.Close() })
+	goose.SetBaseFS(migrationsFS)
+	goose.SetLogger(goose.NopLogger())
+	if err := goose.SetDialect("sqlite3"); err != nil {
+		t.Fatalf("goose dialect: %v", err)
+	}
+	if err := goose.UpTo(db, "migrations", 6); err != nil {
+		t.Fatalf("UpTo(6): %v", err)
+	}
+	rows := []struct {
+		kind, path, build string
+		ms                sql.NullInt64
+	}{
+		{"sstate", "37/00/sstate:ninja-native::1.13.2:r0::14:3700_compile.tar.zst", "b1", sql.NullInt64{Int64: 400, Valid: true}},
+		{"sstate", "37/00/sstate:ninja-native::1.13.2:r0::14:3700_compile.tar.zst.siginfo", "b1", sql.NullInt64{Int64: 400, Valid: true}},
+		{"sstate", "37/01/sstate:ninja-native::1.13.2:r0::14:3701_populate_lic.tar.zst", "b1", sql.NullInt64{Int64: 30, Valid: true}},
+		{"sstate", "sstate:curl::8.19.0:r0::14:3720_patch.tar.zst", "", sql.NullInt64{}},
+		{"downloads", "curl-8.19.0.tar.xz", "", sql.NullInt64{}},
+	}
+	for _, r := range rows {
+		var bn sql.NullString
+		if r.build != "" {
+			bn = sql.NullString{String: r.build, Valid: true}
+		}
+		if _, err := db.Exec(`INSERT INTO blobs (kind, path, size, added_at, accessed_at, buildname, build_ms)
+			VALUES (?, ?, 1, 1, 1, ?, ?)`, r.kind, r.path, bn, r.ms); err != nil {
+			t.Fatalf("seed %q: %v", r.path, err)
+		}
+	}
+	if err := goose.UpTo(db, "migrations", 7); err != nil {
+		t.Fatalf("UpTo(7): %v", err)
+	}
+	for _, r := range rows {
+		var pn sql.NullString
+		if err := db.QueryRow(`SELECT pn FROM blobs WHERE path = ?`, r.path).Scan(&pn); err != nil {
+			t.Fatal(err)
+		}
+		want := sql.NullString{}
+		if r.kind == "sstate" {
+			want = sql.NullString{String: sstatePN(r.path), Valid: true}
+		}
+		if pn != want {
+			t.Errorf("backfilled pn for %q = %+v, want %+v", r.path, pn, want)
+		}
+	}
+	if got := recipeBuildMS(t, db, "ninja-native", "b1"); got != 430 {
+		t.Errorf("backfilled ninja-native/b1 = %d, want 430 (archives only)", got)
 	}
 }

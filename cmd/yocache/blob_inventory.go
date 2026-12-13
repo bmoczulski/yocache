@@ -61,22 +61,76 @@ func (b *blobInventory) Upsert(kind, path string, size int64, buildname string, 
 	if rebuildMS >= 0 {
 		rb = sql.NullInt64{Int64: rebuildMS, Valid: true}
 	}
-	_, err := b.db.Exec(`
-		INSERT INTO blobs (kind, path, size, added_at, accessed_at, buildname, build_ms, rebuild_ms, checksum)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+	pn := blobPN(kind, path)
+
+	tx, err := b.db.Begin()
+	if err != nil {
+		return fmt.Errorf("inventory upsert %s/%s: begin: %w", kind, path, err)
+	}
+	defer tx.Rollback() // no-op after Commit
+
+	var existed bool
+	if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM blobs WHERE kind = ? AND path = ?)`,
+		kind, path).Scan(&existed); err != nil {
+		return fmt.Errorf("inventory upsert %s/%s: %w", kind, path, err)
+	}
+	if _, err := tx.Exec(`
+		INSERT INTO blobs (kind, path, size, added_at, accessed_at, buildname, build_ms, rebuild_ms, checksum, pn)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (kind, path) DO UPDATE SET
 			size        = excluded.size,
 			accessed_at = excluded.accessed_at,
 			buildname   = excluded.buildname,
 			build_ms    = excluded.build_ms,
 			rebuild_ms  = excluded.rebuild_ms,
-			checksum    = excluded.checksum`,
-		kind, path, size, now, now, bn, bs, rb, groupChecksum(kind, path),
-	)
-	if err != nil {
+			checksum    = excluded.checksum,
+			pn          = excluded.pn`,
+		kind, path, size, now, now, bn, bs, rb, groupChecksum(kind, path), pn,
+	); err != nil {
 		return fmt.Errorf("inventory upsert %s/%s: %w", kind, path, err)
 	}
+	// Credit the recipe's running total once per archive: not for a sidecar,
+	// which repeats its archive's build_ms, and not for a path stored again.
+	if !existed && pn.Valid && bn.Valid && bs.Valid && !isSstateSidecar(path) {
+		if _, err := tx.Exec(`
+			INSERT INTO recipe_builds (pn, buildname, build_ms) VALUES (?, ?, ?)
+			ON CONFLICT (pn, buildname) DO UPDATE SET build_ms = build_ms + excluded.build_ms`,
+			pn, bn, bs); err != nil {
+			return fmt.Errorf("inventory upsert %s/%s: recipe total: %w", kind, path, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("inventory upsert %s/%s: commit: %w", kind, path, err)
+	}
 	return nil
+}
+
+// blobPN is sstatePN(path) for sstate blobs, NULL otherwise.
+func blobPN(kind, path string) sql.NullString {
+	if kind != "sstate" {
+		return sql.NullString{}
+	}
+	if pn := sstatePN(path); pn != "" {
+		return sql.NullString{String: pn, Valid: true}
+	}
+	return sql.NullString{}
+}
+
+func isSstateSidecar(path string) bool {
+	return strings.HasSuffix(path, ".siginfo") || strings.HasSuffix(path, ".sig")
+}
+
+// PruneRecipeBuilds deletes recipe totals that no stored blob refers to any
+// more, which is every total once its build's archives are all evicted.
+func (b *blobInventory) PruneRecipeBuilds() (int64, error) {
+	res, err := b.db.Exec(`
+		DELETE FROM recipe_builds WHERE NOT EXISTS (
+			SELECT 1 FROM blobs b
+			WHERE b.pn = recipe_builds.pn AND b.buildname = recipe_builds.buildname)`)
+	if err != nil {
+		return 0, fmt.Errorf("inventory prune recipe builds: %w", err)
+	}
+	return res.RowsAffected()
 }
 
 // groupChecksum returns the group key a blob shares with its siblings:
@@ -355,10 +409,10 @@ func (b *blobInventory) retrofitStore(kind, dir string) error {
 		}
 		mtime := fi.ModTime().Unix()
 		_, execErr := b.db.Exec(`
-			INSERT INTO blobs (kind, path, size, added_at, accessed_at, checksum)
-			VALUES (?, ?, ?, ?, ?, ?)
+			INSERT INTO blobs (kind, path, size, added_at, accessed_at, checksum, pn)
+			VALUES (?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (kind, path) DO NOTHING`,
-			kind, rel, fi.Size(), mtime, mtime, groupChecksum(kind, rel),
+			kind, rel, fi.Size(), mtime, mtime, groupChecksum(kind, rel), blobPN(kind, rel),
 		)
 		return execErr
 	})

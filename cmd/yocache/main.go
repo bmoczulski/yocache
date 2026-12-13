@@ -294,10 +294,15 @@ func main() {
 		n, err := inv.GCBuildDownloads(*buildStatsTTL)
 		if err != nil {
 			log.Warn("build-stats gc failed", "err", err)
-			return
-		}
-		if n > 0 {
+		} else if n > 0 {
 			log.Info("build-stats gc", "deleted_rows", n, "ttl", *buildStatsTTL)
+		}
+		// recipe_builds has no TTL of its own: a total lives as long as
+		// any blob of its recipe and build does.
+		if n, err := inv.PruneRecipeBuilds(); err != nil {
+			log.Warn("recipe-builds prune failed", "err", err)
+		} else if n > 0 {
+			log.Info("recipe-builds prune", "deleted_rows", n)
 		}
 	}
 	gcBuildStats()

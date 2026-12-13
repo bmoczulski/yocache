@@ -32,15 +32,25 @@ func (bl recipeBlockList) blocked(kind, name string) bool {
 	if len(bl) == 0 || kind != "sstate" {
 		return false
 	}
+	pn := sstatePN(name)
+	if pn == "" {
+		return false
+	}
+	_, ok := bl[pn]
+	return ok
+}
+
+// sstatePN returns the recipe name (PN) of an sstate blob, the second
+// colon-delimited field of its base name "sstate:<PN>:<arch>:…", or "" for
+// a name that doesn't follow that pattern.
+func sstatePN(name string) string {
 	base := filepath.Base(name)
 	if !strings.HasPrefix(base, "sstate:") {
-		return false
+		return ""
 	}
-	// "sstate:<PN>:<arch>:…" — we need only the first two fields.
 	parts := strings.SplitN(base, ":", 3)
 	if len(parts) < 2 {
-		return false
+		return ""
 	}
-	_, ok := bl[parts[1]]
-	return ok
+	return parts[1]
 }
