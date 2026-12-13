@@ -91,7 +91,11 @@ _BUILD_META_VARS = ("BUILDNAME", "MACHINE", "DISTRO", "DISTRO_VERSION", "TARGET_
 # never send it — d.getVar returns None/empty and the loop below drops it.
 # Milliseconds, not whole seconds: a fast (sub-second) task would otherwise
 # always report 0, and the server sums this before rounding for display.
-_RECIPE_META_VARS = ("PN", "PV", "PR", "BPN", "SSTATE_PKGARCH", "YOCACHE_BUILD_MS")
+# YOCACHE_REBUILD_MS rides the same way (rebuild_cost.py): what a miss on
+# this object costs, for eviction, where YOCACHE_BUILD_MS is its share of
+# the recipe's time, for stats.
+_RECIPE_META_VARS = ("PN", "PV", "PR", "BPN", "SSTATE_PKGARCH", "YOCACHE_BUILD_MS",
+                     "YOCACHE_REBUILD_MS")
 
 # Cooker-side singleton + the lock guarding its lifecycle transitions.
 _uploader = None

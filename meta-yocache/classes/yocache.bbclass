@@ -689,6 +689,18 @@ python yocache_task_finished () {
         return
     ms = int(round((time.time() - started) * 1000))
     _yocache_ledger_write(d, task, ms)
+    # Also this task's own time on its own, for rebuild_cost (see
+    # yocache_notify_sstate). Only non-sstate tasks get here, and only those
+    # are ever summed: an sstate ancestor stops the walk.
+    try:
+        import sys
+        _yclib = d.getVar('YOCACHE_LAYER_LIBDIR')
+        if _yclib and _yclib not in sys.path:
+            sys.path.insert(0, _yclib)
+        from yocache import rebuild_cost
+        rebuild_cost.record(d.getVar("T"), task, ms)
+    except Exception as exc:
+        bb.note("yocache: task time record failed: %s" % exc)
 }
 addhandler yocache_task_finished
 yocache_task_finished[eventmask] = "bb.build.TaskSucceeded"
@@ -741,6 +753,23 @@ python yocache_notify_sstate () {
             own_ms = int(round((_now - _started) * 1000))
             absorbed_ms = _yocache_ledger_sweep_and_clear(d)
             d.setVar("YOCACHE_BUILD_MS", str(own_ms + absorbed_ms))
+            # What a miss on this object costs: own time plus every
+            # non-sstate ancestor in this recipe, each in full (compile
+            # counts for populate_sysroot AND package). Unlike build_ms,
+            # not a share of the recipe's time. Left unset when an ancestor
+            # has no record (older WORKDIR): a lower bound would underprice
+            # the object.
+            try:
+                from yocache import rebuild_cost
+                # BB_CURRENTTASK has no do_ prefix (siggen.py adds it too)
+                _task = "do_" + d.getVar("BB_CURRENTTASK")
+                _rb, _missing = rebuild_cost.from_datastore(d, _task, own_ms)
+                if _missing:
+                    bb.note("yocache: no rebuild_ms, no time recorded for %s" % " ".join(_missing))
+                else:
+                    d.setVar("YOCACHE_REBUILD_MS", str(_rb))
+            except Exception as exc:
+                bb.note("yocache: rebuild_ms failed: %s" % exc)
 
         sock = d.getVar("YOCACHE_UPLOAD_SOCK")
         sstate_dir = d.getVar("SSTATE_DIR")

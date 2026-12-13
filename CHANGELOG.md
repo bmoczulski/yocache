@@ -5,6 +5,12 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## Unreleased
 
+### Added
+- The layer reports what a cache miss on each sstate object would cost to
+  rebuild: the task's own time plus every non-sstate task in its recipe that
+  it depends on (fetch, configure, compile, install, ...), each counted in
+  full. Older servers ignore it.
+
 ## v0.2.1 - 2026-12-11
 
 ### Fixed
