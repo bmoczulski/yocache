@@ -81,7 +81,7 @@ func main() {
 	metricsOn := flag.Bool("metrics", true, "serve Prometheus metrics at GET /metrics")
 	buildStatsTTL := flag.Duration("build-stats-ttl", 30*24*time.Hour, "how long to retain per-build download stats before garbage collection (Go duration syntax, e.g. 720h)")
 	var evictPolicies []string
-	flag.Func("evict", "eviction `policy` to enable (lru, lru-sstate); repeat to chain policies in order", func(v string) error {
+	flag.Func("evict", "eviction `policy` to enable (lru, lru-sstate, weighted-lru-sstate); repeat to chain policies in order", func(v string) error {
 		evictPolicies = append(evictPolicies, v)
 		return nil
 	})
@@ -262,6 +262,17 @@ func main() {
 				hashEquiv: store,
 				log:       log,
 				kind:      "sstate",
+			})
+		case "weighted-lru-sstate":
+			policies = append(policies, &LRUPolicy{
+				inventory: inv,
+				stores:    map[string]string{"sstate": sstateDir},
+				quota:     qt,
+				ledger:    ledger,
+				hashEquiv: store,
+				log:       log,
+				kind:      "sstate",
+				weighted:  true,
 			})
 		default:
 			log.Error("unknown eviction policy", "policy", name)

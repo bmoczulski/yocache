@@ -1,10 +1,13 @@
 package main
 
 import (
+	"database/sql"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 )
 
 // --- EvictionManager tests ---
@@ -494,5 +497,110 @@ func TestLRUPolicyEvictPartialFailureLeavesGroupAndHashEquivIntact(t *testing.T)
 	cands, _ := inv.LRUCandidatesByKind("sstate", 10)
 	if len(cands) != 1 || cands[0].Path != archivePath {
 		t.Errorf("inventory after partial eviction = %v, want [%s] still present", cands, archivePath)
+	}
+}
+
+func TestWeightedLRUPolicyName(t *testing.T) {
+	p := &LRUPolicy{kind: "sstate", weighted: true}
+	if got := p.Name(); got != "weighted-lru-sstate" {
+		t.Errorf("Name() = %q, want weighted-lru-sstate", got)
+	}
+}
+
+func setCosts(t *testing.T, inv *blobInventory, path string, rebuildMS, buildMS sql.NullInt64, pn, build string) {
+	t.Helper()
+	if _, err := inv.db.Exec(`UPDATE blobs SET rebuild_ms = ?, build_ms = ?, pn = ?, buildname = ? WHERE path = ?`,
+		rebuildMS, buildMS, sql.NullString{String: pn, Valid: pn != ""}, sql.NullString{String: build, Valid: build != ""}, path); err != nil {
+		t.Fatalf("set costs %s: %v", path, err)
+	}
+}
+
+func ms(v int64) sql.NullInt64 { return sql.NullInt64{Int64: v, Valid: true} }
+
+// TestWeightedCandidatesCostSources pins time and size so only the cost
+// differs: the client's rebuild_ms wins over the recipe total, which wins
+// over the archive's own build_ms, then the fallback; a cost under
+// minRebuildMS counts as minRebuildMS. Cheapest goes first.
+func TestWeightedCandidatesCostSources(t *testing.T) {
+	inv, db := newTestInventory(t)
+	if _, err := db.Exec(`INSERT INTO recipe_builds (pn, buildname, build_ms) VALUES ('rb', 'b1', 20000)`); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		path    string
+		rebuild sql.NullInt64
+		build   sql.NullInt64
+		pn, bn  string
+	}{
+		{"cc/cc/sstate:own::1:r0::14:cccc_package.tgz", sql.NullInt64{}, ms(40000), "own", "b1"},       // 40 s
+		{"aa/aa/sstate:cli::1:r0::14:aaaa_package.tgz", ms(10000), ms(1e9), "rb", "b1"},                // 10 s: client wins
+		{"dd/dd/sstate:none::1:r0::14:dddd_package.tgz", sql.NullInt64{}, sql.NullInt64{}, "none", ""}, // 60 s fallback
+		{"bb/bb/sstate:rb::1:r0::14:bbbb_package.tgz", sql.NullInt64{}, ms(5000), "rb", "b1"},          // 20 s: recipe total
+		{"ee/ee/sstate:tiny::1:r0::14:eeee_package.tgz", ms(1), sql.NullInt64{}, "tiny", ""},           // 1 ms → 1 s floor
+	} {
+		insertBlobAt(t, db, "sstate", c.path, 100, 1000)
+		setCosts(t, inv, c.path, c.rebuild, c.build, c.pn, c.bn)
+	}
+	groups, err := inv.WeightedGroupCandidatesByKind("sstate", 2000, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, gr := range groups {
+		got = append(got, sstatePN(gr.Members[0].Path))
+	}
+	want := []string{"tiny", "cli", "rb", "own", "none"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("order = %v, want %v", got, want)
+	}
+}
+
+// TestWeightedLRUPolicyEvictsBigCheapFirst: plain LRU would evict the
+// oldest group, a small one that takes an hour to rebuild; weighted LRU
+// evicts the newer, bigger and cheap one instead, archive and sidecar
+// together. The expensive group is not protected: it goes next.
+func TestWeightedLRUPolicyEvictsBigCheapFirst(t *testing.T) {
+	dir := t.TempDir()
+	qt := &quotaTracker{limit: 100000}
+	inv, db := newTestInventory(t)
+	p := &LRUPolicy{inventory: inv, stores: map[string]string{"sstate": dir}, quota: qt,
+		log: slog.Default(), kind: "sstate", weighted: true}
+
+	now := time.Now().Unix()
+	small := "sstate:gcc::1:r0::14:aaaa_package.tgz"
+	big := "sstate:image::1:r0::14:bbbb_deploy.tgz"
+	for _, b := range []struct {
+		path string
+		size int64
+		at   int64
+		cost int64
+	}{
+		{small, 100, now - 3600, 3_600_000},
+		{big, 10000, now - 600, 30_000},
+		{big + ".siginfo", 50, now - 600, -1},
+	} {
+		writeTestBlob(t, dir, b.path, make([]byte, b.size))
+		insertBlobAt(t, db, "sstate", b.path, b.size, b.at)
+		if b.cost >= 0 {
+			setCosts(t, inv, b.path, ms(b.cost), sql.NullInt64{}, "", "")
+		}
+	}
+	qt.used.Store(10150)
+
+	freed, err := p.Evict(1)
+	if err != nil {
+		t.Fatalf("Evict: %v", err)
+	}
+	if freed != 10050 {
+		t.Errorf("freed = %d, want 10050 (the big group, sidecar included)", freed)
+	}
+	if _, err := os.Stat(filepath.Join(dir, small)); err != nil {
+		t.Errorf("small expensive group was evicted: %v", err)
+	}
+
+	// With nothing cheaper left, the expensive group goes too.
+	freed, err = p.Evict(1)
+	if err != nil || freed != 100 {
+		t.Errorf("second Evict = %d, %v; want 100, nil", freed, err)
 	}
 }

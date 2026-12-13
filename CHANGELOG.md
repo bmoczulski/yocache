@@ -10,6 +10,12 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   rebuild: the task's own time plus every non-sstate task in its recipe that
   it depends on (fetch, configure, compile, install, ...), each counted in
   full. Older servers ignore it.
+- `--evict weighted-lru-sstate`: evicts sstate ranked by idle time × size ÷
+  rebuild cost, so large objects that are cheap to rebuild go before small
+  ones that took an hour. Objects from layers that don't report a rebuild
+  cost are priced at what their build spent on the whole recipe. In a
+  replay of six months of a real cache's traffic, it lost less rebuild time
+  with 100 GiB than `lru-sstate` did with 400 GiB.
 
 ## v0.2.1 - 2026-12-11
 

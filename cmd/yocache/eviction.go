@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // EvictionPolicy frees disk space on demand. A policy removes blobs according
@@ -55,6 +56,9 @@ func (m *EvictionManager) TryFree(needed int64) (int64, error) {
 // blobGroup) — never per individual file, so an sstate archive and its
 // .siginfo/.sig sidecars always leave together.
 //
+// weighted-lru-sstate is the same policy with a different order: see
+// WeightedGroupCandidatesByKind.
+//
 // If kind is set, eviction is scoped to that store kind only (e.g. "sstate")
 // — blobs of other kinds are never considered, evicted, or touched. This
 // backs the "lru-sstate" policy: sstate accumulates stale, no-longer-needed
@@ -74,13 +78,22 @@ type LRUPolicy struct {
 	hashEquiv *hashEquivStore
 	log       *slog.Logger
 	kind      string // empty = all kinds
+	// weighted ranks groups by idle time × size / rebuild cost instead of
+	// idle time alone (see WeightedGroupCandidatesByKind): big groups that
+	// are cheap to rebuild go first. Needs kind, as only sstate has a
+	// rebuild cost.
+	weighted bool
 }
 
 func (p *LRUPolicy) Name() string {
-	if p.kind == "" {
-		return "lru"
+	name := "lru"
+	if p.weighted {
+		name = "weighted-lru"
 	}
-	return "lru-" + p.kind
+	if p.kind == "" {
+		return name
+	}
+	return name + "-" + p.kind
 }
 
 // Evict removes the oldest groups (by their most-recently-accessed member)
@@ -94,9 +107,12 @@ func (p *LRUPolicy) Evict(needed int64) (int64, error) {
 	for freed < needed {
 		var cands []blobGroup
 		var err error
-		if p.kind == "" {
+		switch {
+		case p.weighted:
+			cands, err = p.inventory.WeightedGroupCandidatesByKind(p.kind, time.Now().Unix(), batchSize)
+		case p.kind == "":
 			cands, err = p.inventory.LRUGroupCandidates(batchSize)
-		} else {
+		default:
 			cands, err = p.inventory.LRUGroupCandidatesByKind(p.kind, batchSize)
 		}
 		if err != nil {

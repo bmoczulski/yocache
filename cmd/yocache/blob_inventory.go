@@ -311,6 +311,50 @@ func (b *blobInventory) LRUGroupCandidatesByKind(kind string, limit int) ([]blob
 	return scanBlobGroups(rows)
 }
 
+// Rebuild cost bounds for WeightedGroupCandidatesByKind, in milliseconds.
+// fallbackRebuildMS prices a group nothing is known about (no rebuild_ms,
+// no build_ms: blobs from very old layers, or found on disk at startup)
+// like a typical recipe, neither first nor last to go. minRebuildMS keeps a
+// near-zero cost from making a group look infinitely cheap to keep.
+const (
+	fallbackRebuildMS = 60_000
+	minRebuildMS      = 1_000
+)
+
+// WeightedGroupCandidatesByKind is LRUGroupCandidatesByKind ranked by
+// idle time × group size / rebuild cost, highest first: a group goes sooner
+// the longer it has sat unused, the more space it takes and the cheaper a
+// miss on it would be. With equal sizes and costs this is plain LRU, and
+// idle time grows without bound, so nothing is kept forever.
+//
+// The cost is the client's rebuild_ms if any member has one, else what the
+// recipe's build took in total (recipe_builds), else the archive's own
+// build_ms, else fallbackRebuildMS. now is passed in so a test can pin it.
+func (b *blobInventory) WeightedGroupCandidatesByKind(kind string, now int64, limit int) ([]blobGroup, error) {
+	rows, err := b.db.Query(`
+		SELECT b.kind, b.path, b.size, g.group_key
+		FROM blobs b
+		JOIN (
+			SELECT bl.kind, COALESCE(bl.checksum, bl.path) AS group_key,
+				(max(? - MAX(bl.accessed_at), 0) + 1.0) * SUM(bl.size)
+					/ max(COALESCE(MAX(bl.rebuild_ms), MAX(rb.build_ms), MAX(bl.build_ms), ?), ?) AS score
+			FROM blobs bl
+			LEFT JOIN recipe_builds rb ON rb.pn = bl.pn AND rb.buildname = bl.buildname
+			WHERE bl.kind = ?
+			GROUP BY bl.kind, group_key
+			ORDER BY score DESC, group_key
+			LIMIT ?
+		) g ON b.kind = g.kind AND COALESCE(b.checksum, b.path) = g.group_key
+		ORDER BY g.score DESC, g.group_key`,
+		now, fallbackRebuildMS, minRebuildMS, kind, limit,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("inventory weighted group candidates: %w", err)
+	}
+	defer rows.Close()
+	return scanBlobGroups(rows)
+}
+
 // scanBlobGroups buckets rows into groups by (kind, group_key), relying on
 // both queries' ORDER BY to keep a group's members contiguous.
 func scanBlobGroups(rows *sql.Rows) ([]blobGroup, error) {
