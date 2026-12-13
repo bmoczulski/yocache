@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
@@ -836,6 +837,44 @@ func TestParseIdentityPath(t *testing.T) {
 		}
 		if len(identity) != len(c.wantIdent) {
 			t.Errorf("parseIdentityPath(%q): identity has %d keys, want %d", c.path, len(identity), len(c.wantIdent))
+		}
+	}
+}
+
+// TestPutStoresRebuildCost checks YOCACHE_REBUILD_MS lands in the inventory,
+// and that an upload without it (an older layer) or with a bad value is still
+// accepted, storing NULL: the blob itself is fine either way.
+func TestPutStoresRebuildCost(t *testing.T) {
+	inv, db := newTestInventory(t)
+	qt := &quotaTracker{}
+	u, err := newBlobUploader(t.TempDir(), "sstate", slog.New(slog.NewTextHandler(io.Discard, nil)), nil, nil, qt, inv, nil)
+	if err != nil {
+		t.Fatalf("newBlobUploader: %v", err)
+	}
+	for _, tc := range []struct {
+		name, header string
+		want         sql.NullInt64
+	}{
+		{"aa/bb/sstate:a::1:r0::14:aaaa_populate_sysroot.tar.zst", "3456", sql.NullInt64{Int64: 3456, Valid: true}},
+		{"aa/bb/sstate:b::1:r0::14:bbbb_populate_sysroot.tar.zst", "", sql.NullInt64{}},
+		{"aa/bb/sstate:c::1:r0::14:cccc_populate_sysroot.tar.zst", "soon", sql.NullInt64{}},
+		{"aa/bb/sstate:d::1:r0::14:dddd_populate_sysroot.tar.zst", "-5", sql.NullInt64{}},
+	} {
+		req := putReq(t, "sstate", tc.name, "BLOB")
+		if tc.header != "" {
+			req.Header.Set("X-BitBake-var-YOCACHE_REBUILD_MS", tc.header)
+		}
+		rec := httptest.NewRecorder()
+		u.put(rec, req)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("%s: put status = %d, want 201", tc.header, rec.Code)
+		}
+		var got sql.NullInt64
+		if err := db.QueryRow(`SELECT rebuild_ms FROM blobs WHERE kind = 'sstate' AND path = ?`, tc.name).Scan(&got); err != nil {
+			t.Fatalf("%s: query: %v", tc.header, err)
+		}
+		if got != tc.want {
+			t.Errorf("header %q: rebuild_ms = %+v, want %+v", tc.header, got, tc.want)
 		}
 	}
 }

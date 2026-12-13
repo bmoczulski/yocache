@@ -249,7 +249,7 @@ func TestStats(t *testing.T) {
 func addSstateBlob(t *testing.T, s *hashEquivStore, unihash, suffix string) {
 	t.Helper()
 	path := "ab/cd/sstate:pn:arch:1.0:r0:arch:14:" + unihash + "_populate_sysroot" + suffix
-	if err := openBlobInventory(s.db).Upsert("sstate", path, 1, "", -1); err != nil {
+	if err := openBlobInventory(s.db).Upsert("sstate", path, 1, "", -1, -1); err != nil {
 		t.Fatalf("Upsert %s: %v", path, err)
 	}
 }

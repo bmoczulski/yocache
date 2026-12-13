@@ -67,10 +67,10 @@ func TestApplyAccessBatchTouch(t *testing.T) {
 // first hit, fetch_count sums every fetch, also across batches.
 func TestApplyAccessBatchBuildDownloads(t *testing.T) {
 	inv, db := newTestInventory(t)
-	if err := inv.Upsert("sstate", testSstateArchive, 100, "producer", 4200); err != nil {
+	if err := inv.Upsert("sstate", testSstateArchive, 100, "producer", 4200, -1); err != nil {
 		t.Fatalf("Upsert: %v", err)
 	}
-	if err := inv.Upsert("sstate", testSstateArchive+".siginfo", 7, "producer", -1); err != nil {
+	if err := inv.Upsert("sstate", testSstateArchive+".siginfo", 7, "producer", -1, -1); err != nil {
 		t.Fatalf("Upsert: %v", err)
 	}
 	key := sstateChecksum(testSstateArchive)

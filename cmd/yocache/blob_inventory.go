@@ -42,7 +42,12 @@ type blobRecord struct {
 // seconds: a fast (sub-second) task would otherwise truncate to 0, and
 // summing many already-zeroed per-task values later would undercount even
 // the aggregate.
-func (b *blobInventory) Upsert(kind, path string, size int64, buildname string, buildMS int64) error {
+//
+// rebuildMS is what a miss on this blob would cost to rebuild (the client's
+// YOCACHE_REBUILD_MS, sstate only), negative when not provided. Unlike
+// buildMS it is not a share of the recipe's time: two siblings that both
+// need do_compile each carry its full cost, so it must never be summed.
+func (b *blobInventory) Upsert(kind, path string, size int64, buildname string, buildMS, rebuildMS int64) error {
 	now := time.Now().Unix()
 	var bn sql.NullString
 	if buildname != "" {
@@ -52,16 +57,21 @@ func (b *blobInventory) Upsert(kind, path string, size int64, buildname string, 
 	if buildMS >= 0 {
 		bs = sql.NullInt64{Int64: buildMS, Valid: true}
 	}
+	var rb sql.NullInt64
+	if rebuildMS >= 0 {
+		rb = sql.NullInt64{Int64: rebuildMS, Valid: true}
+	}
 	_, err := b.db.Exec(`
-		INSERT INTO blobs (kind, path, size, added_at, accessed_at, buildname, build_ms, checksum)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO blobs (kind, path, size, added_at, accessed_at, buildname, build_ms, rebuild_ms, checksum)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (kind, path) DO UPDATE SET
 			size        = excluded.size,
 			accessed_at = excluded.accessed_at,
 			buildname   = excluded.buildname,
 			build_ms    = excluded.build_ms,
+			rebuild_ms  = excluded.rebuild_ms,
 			checksum    = excluded.checksum`,
-		kind, path, size, now, now, bn, bs, groupChecksum(kind, path),
+		kind, path, size, now, now, bn, bs, rb, groupChecksum(kind, path),
 	)
 	if err != nil {
 		return fmt.Errorf("inventory upsert %s/%s: %w", kind, path, err)

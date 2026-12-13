@@ -443,6 +443,19 @@ func (u *blobUploader) put(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// What a miss on this artifact costs to rebuild (see Upsert), sent by
+	// layers that know the task graph; -1 when absent, as from older layers.
+	// A bad value is logged and dropped, never refused: the blob is fine.
+	rebuildMS := int64(-1)
+	if ms := r.Header.Get("X-BitBake-var-YOCACHE_REBUILD_MS"); ms != "" {
+		if v, err := strconv.ParseInt(ms, 10, 64); err == nil && v >= 0 {
+			rebuildMS = v
+		} else {
+			u.log.Warn("upload: invalid YOCACHE_REBUILD_MS header",
+				"kind", u.kind, "name", name, "value", ms, "err", err, "remote", r.RemoteAddr)
+		}
+	}
+
 	logAttrs := []any{"kind", u.kind, "name", name, "bytes", n, "remote", r.RemoteAddr}
 	if machine != "" {
 		logAttrs = append(logAttrs, "machine", machine)
@@ -453,10 +466,13 @@ func (u *blobUploader) put(w http.ResponseWriter, r *http.Request) {
 	if buildMS >= 0 {
 		logAttrs = append(logAttrs, "build_ms", buildMS)
 	}
+	if rebuildMS >= 0 {
+		logAttrs = append(logAttrs, "rebuild_ms", rebuildMS)
+	}
 	u.log.Info("cache upload stored", logAttrs...)
 	u.ledger.RecordArtifactAdded(u.kind, name, n, "", machine, distro, buildName)
 	if u.inventory != nil {
-		if err := u.inventory.Upsert(u.kind, name, n, buildName, buildMS); err != nil {
+		if err := u.inventory.Upsert(u.kind, name, n, buildName, buildMS, rebuildMS); err != nil {
 			u.log.Warn("upload: inventory upsert failed", "kind", u.kind, "name", name, "err", err)
 		}
 	}
