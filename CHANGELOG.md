@@ -5,6 +5,14 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## Unreleased
 
+### Highlights
+- `--evict weighted-lru-sstate` keeps what is expensive to rebuild: in a
+  replay of six months of real traffic, 100 GiB with it lost less rebuild
+  time than 400 GiB with `lru-sstate`.
+- Builds work through a reverse proxy that asks for a password (`~/.netrc`)
+  or a client certificate (mTLS), with a private CA, and with anonymous
+  read-only access next to authenticated uploads.
+
 ### Added
 - The layer reports what a cache miss on each sstate object would cost to
   rebuild: the task's own time plus every non-sstate task in its recipe that
