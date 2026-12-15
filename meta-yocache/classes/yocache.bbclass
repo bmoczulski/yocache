@@ -157,7 +157,23 @@ YOCACHE_SS_URL = "${YOCACHE_URL}/${@_yocache_identity_prefix(d)}sstate/PATH;down
 #                                  default, "0" turns it off
 #   YOCACHE_SSTATE_FETCHER = "1"   EXPERIMENTAL opt-in: a cheap per-object HEAD for
 #                                  the yocache sstate mirror instead of Wget's
-YOCACHE_SSTATE_FETCHER ??= "0"
+#
+# The sstate fetcher is on by default, though, when the layer has TLS settings
+# or credentials that bitbake's Wget.checkstatus can't use: it trusts only the
+# system store or SSL_CERT_FILE (not YOCACHE_CA_BUNDLE), presents no client
+# certificate, and fails on user:password in YOCACHE_URL (it keeps them in the
+# host name it resolves). Without the fetcher, each setscene task would then
+# find nothing and its task would run in full.
+def _yocache_sstate_fetcher_default(d):
+    import urllib.parse
+    url = urllib.parse.urlsplit(d.getVar("YOCACHE_URL") or "")
+    if url.username is not None:
+        return "1"
+    if url.scheme == "https" and (d.getVar("YOCACHE_CA_BUNDLE") or d.getVar("YOCACHE_CLIENT_CERT")):
+        return "1"
+    return "0"
+
+YOCACHE_SSTATE_FETCHER ??= "${@_yocache_sstate_fetcher_default(d)}"
 YOCACHE_BATCH_HASHCHECK ??= "1"
 # Paths per batched request to start with (default 4000, ~620 KB, under
 # nginx's 1 MiB default body limit); adapts down on a 413, see sstate_batch.py.

@@ -23,7 +23,7 @@ opt-outs and tuning knobs with working defaults.
 | `YOCACHE_CA_BUNDLE` | *(empty)* | CA certificate(s) to trust for an `https://` `YOCACHE_URL`: a PEM file, or a directory of hashed certificates. Added to the system store (or to `SSL_CERT_FILE`/`SSL_CERT_DIR`, also honored), not used instead of it. Covers the layer's own requests and bitbake's downloads (passed to wget). |
 | `YOCACHE_CLIENT_CERT` | *(empty)* | Client certificate (PEM) for a proxy that requires one (mTLS). Sent by the layer's own requests and wget, only to a server that asks for it. |
 | `YOCACHE_CLIENT_KEY` | *(empty)* | The private key for `YOCACHE_CLIENT_CERT`, if it isn't in the same PEM file. |
-| `YOCACHE_SSTATE_FETCHER` | `"0"` | **Experimental.** `"1"` makes bitbake's per-object sstate check against YoCache cheaper (persistent connections, no SSL setup per object): about 4–5× faster, still one request per object. |
+| `YOCACHE_SSTATE_FETCHER` | `"0"`, or `"1"` (see right) | **Experimental.** `"1"` makes bitbake's per-object sstate check against YoCache cheaper (persistent connections, no SSL setup per object): about 4–5× faster, still one request per object. On by default when `YOCACHE_URL` contains a password, or is `https://` with `YOCACHE_CA_BUNDLE` or `YOCACHE_CLIENT_CERT` set: bitbake's own check can't use those, and every sstate object would then be rebuilt instead of fetched. |
 | `YOCACHE_UPLOAD_LOG_LEVEL` | `quiet` | `quiet` only logs upload failures/conflicts; `verbose` also logs a NOTE for every successful PUT and every skip (server already has it) — one line per artifact, handy for devel but noisy on routine builds. |
 
 ## Common setups

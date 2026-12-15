@@ -22,7 +22,9 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   the server's host, as bitbake's fetcher does, or `user:password` in
   `YOCACHE_URL`. The new `YOCACHE_CA_BUNDLE`, `YOCACHE_CLIENT_CERT` and
   `YOCACHE_CLIENT_KEY` set a private CA and a client certificate (mTLS) for
-  them, `wget` included.
+  them, `wget` included. With a password in `YOCACHE_URL`, or with
+  `YOCACHE_CA_BUNDLE` or `YOCACHE_CLIENT_CERT`, `YOCACHE_SSTATE_FETCHER` is
+  now on by default, since bitbake's own sstate check can't use them.
 
 ### Fixed
 - A private CA set with `SSL_CERT_FILE` now works for mirror downloads too:
