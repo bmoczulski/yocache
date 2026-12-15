@@ -24,6 +24,11 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `YOCACHE_CLIENT_KEY` set a private CA and a client certificate (mTLS) for
   them.
 
+### Fixed
+- When the server refuses every upload (wrong or missing credentials, a
+  read-only port, a TLS error), the build says so once as a warning instead
+  of a note per object.
+
 ## v0.2.1 - 2026-12-11
 
 ### Fixed

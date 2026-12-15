@@ -27,6 +27,7 @@ import os
 import queue
 import socket
 import threading
+import ssl
 import time
 import urllib.parse
 
@@ -98,6 +99,16 @@ _BUILD_META_VARS = ("BUILDNAME", "MACHINE", "DISTRO", "DISTRO_VERSION", "TARGET_
 _RECIPE_META_VARS = ("PN", "PV", "PR", "BPN", "SSTATE_PKGARCH", "YOCACHE_BUILD_MS",
                      "YOCACHE_REBUILD_MS")
 
+# Answers that refuse every upload alike, not just this one: see
+# Uploader._refused().
+_REFUSED = {
+    401: "Unauthorized (credentials missing or wrong: YOCACHE_URL or ~/.netrc)",
+    403: "Forbidden",
+    405: "Method Not Allowed (a read-only endpoint)",
+    407: "Proxy Authentication Required",
+}
+_lock_warned = threading.Lock()
+
 # Cooker-side singleton + the lock guarding its lifecycle transitions.
 _uploader = None
 _lock = threading.Lock()
@@ -133,6 +144,7 @@ class Uploader:
         self._accept_thread = None
         self._workers = []
         self._accepting = False
+        self._warned = set()  # see _refused()
 
     # -- lifecycle ---------------------------------------------------------
 
@@ -324,8 +336,23 @@ class Uploader:
             with open(path, "rb") as fh, TwoPhasePut(self.transport) as put:
                 status, headers, body = put.send(req_path, hdrs, fh)
             self._handle_final(status, headers, url, size, body)
+        except ssl.SSLError as exc:
+            self._refused("TLS: %s" % exc, "PUT %s failed (%s)" % (url, exc))
         except Exception as exc:
             _note("PUT %s failed (%s)" % (url, exc))
+
+    def _refused(self, why, note):
+        """Log a failure that will repeat for every upload (credentials, a
+        certificate, a read-only endpoint) as a warning the first time, so
+        it isn't lost among notes; as a note after that."""
+        with _lock_warned:
+            first = why not in self._warned
+            self._warned.add(why)
+        if first:
+            _warn("%s; uploads to %s fail until this is fixed (first: %s)"
+                  % (why, self.base_url, note))
+        else:
+            _note(note)
 
     def _handle_final(self, status, headers, url, size, body):
         if status == 201:
@@ -338,6 +365,10 @@ class Uploader:
             existing = headers.get("x-yocache-existing-size")
             _note("PUT %s failed (409 conflict): local=%d bytes, existing=%s bytes" %
                   (url, size, existing))
+        elif status in _REFUSED:
+            text = body[:200].decode("utf-8", "replace").strip() if body else ""
+            self._refused("server answers %d %s" % (status, _REFUSED[status]),
+                          "PUT %s failed (%s): %s" % (url, status, text))
         else:
             # 501 from the current server stub lands here too — expected
             # until storage is implemented; keep it quiet (note, not warn).
