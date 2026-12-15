@@ -1,4 +1,4 @@
-"""Unit tests for meta-yocache/lib/yocache/transport.py.
+"""Unit tests for meta-yocache/lib/yocache/transport.py and hashequiv_client.py.
 From the repo root:
     python3 -m unittest discover -s meta-yocache/tests
 A local HTTP server checks what the layer's requests carry.
@@ -17,7 +17,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "lib"))
 
-from yocache import sstate_batch, transport  # noqa: E402
+from yocache import hashequiv_client, sstate_batch, transport  # noqa: E402
 from yocache.two_phase_put import TwoPhasePut  # noqa: E402
 
 
@@ -226,6 +226,72 @@ class TestNoPasswordInMessages(unittest.TestCase):
         self.assertEqual(len(lines), 4)
         for line in lines:
             self.assertClean(line)
+
+
+class TestHashequivClient(unittest.TestCase):
+    def setUp(self):
+        self.calls = []
+
+        def connect(uri, *, ssl=None, open_timeout=None, additional_headers=None):
+            self.calls.append((uri, ssl, additional_headers))
+
+        fake = types.ModuleType("websockets")
+        fake.connect = connect
+        self._saved = sys.modules.get("websockets")
+        sys.modules["websockets"] = fake
+        self.ws = fake
+        hashequiv_client._targets.clear()
+        self.netrc = Netrc("machine cache.example login nu password np\n")
+        self.addCleanup(self.netrc.close)
+
+    def tearDown(self):
+        if self._saved is None:
+            del sys.modules["websockets"]
+        else:
+            sys.modules["websockets"] = self._saved
+
+    def test_needed(self):
+        self.assertTrue(hashequiv_client.needed("wss://h/hashequiv"))
+        self.assertTrue(hashequiv_client.needed("ws://h/hashequiv"))
+        self.assertFalse(hashequiv_client.needed("h:6767"))
+        self.assertFalse(hashequiv_client.needed(None))
+
+    def test_nothing_to_add(self):
+        t = transport.Transport("https://elsewhere:8443", netrc_file=self.netrc.path)
+        self.assertFalse(hashequiv_client.install("wss://elsewhere:8443/hashequiv", t))
+
+    def test_tls_and_credentials(self):
+        t = transport.Transport("https://cache.example:8443", ca_bundle="/nonexistent",
+                                verify=False, netrc_file=self.netrc.path)
+        self.assertFalse(hashequiv_client.install("wss://other:8443/hashequiv", t))
+        self.assertFalse(hashequiv_client.install("ws://cache.example:8443/hashequiv", t))
+        self.assertTrue(hashequiv_client.install("wss://cache.example:8443/hashequiv", t))
+        self.assertTrue(hashequiv_client.install("wss://cache.example:8443/hashequiv", t))  # idempotent
+        self.ws.connect("wss://cache.example:8443/hashequiv", open_timeout=1)
+        self.ws.connect("wss://other:8443/hashequiv")
+        self.ws.connect("wss://cache.example:8443/hashequiv", ssl="mine")
+        self.ws.connect("wss://x:y@cache.example:8443/hashequiv")
+        self.assertEqual(self.calls[0], ("wss://cache.example:8443/hashequiv", t.ssl_context(),
+                                         [("Authorization", basic("nu", "np"))]))
+        self.assertEqual(self.calls[1], ("wss://other:8443/hashequiv", None, None))
+        self.assertEqual(self.calls[2][1], "mine")
+        self.assertIsNone(self.calls[3][2])  # its own credentials win
+
+    def test_credentials_only(self):
+        t = transport.Transport("http://cache.example", netrc_file=self.netrc.path)
+        self.assertTrue(hashequiv_client.install("ws://cache.example/hashequiv", t))
+        self.ws.connect("ws://cache.example:80/hashequiv")
+        self.assertEqual(self.calls[0], ("ws://cache.example:80/hashequiv", None,
+                                         [("Authorization", basic("nu", "np"))]))
+
+    def test_legacy_websockets(self):
+        def connect(uri, *, ssl=None, extra_headers=None):
+            self.calls.append((uri, ssl, extra_headers))
+        self.ws.connect = connect
+        t = transport.Transport("http://cache.example", netrc_file=self.netrc.path)
+        hashequiv_client.install("ws://cache.example/hashequiv", t)
+        self.ws.connect("ws://cache.example/hashequiv")
+        self.assertEqual(self.calls[0][2], [("Authorization", basic("nu", "np"))])
 
 
 if __name__ == "__main__":

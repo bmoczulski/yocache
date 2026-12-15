@@ -18,13 +18,16 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   with 100 GiB than `lru-sstate` did with 400 GiB.
 - Builds can reach YoCache through a reverse proxy that asks for a password
   or a client certificate. The layer's own requests (uploads, the batched
-  sstate check, the end-of-build summary) now use the `~/.netrc` entry for
-  the server's host, as bitbake's fetcher does, or `user:password` in
-  `YOCACHE_URL`. The new `YOCACHE_CA_BUNDLE`, `YOCACHE_CLIENT_CERT` and
-  `YOCACHE_CLIENT_KEY` set a private CA and a client certificate (mTLS) for
-  them, `wget` included. With a password in `YOCACHE_URL`, or with
-  `YOCACHE_CA_BUNDLE` or `YOCACHE_CLIENT_CERT`, `YOCACHE_SSTATE_FETCHER` is
-  now on by default, since bitbake's own sstate check can't use them.
+  sstate check, the end-of-build summary) and hash equivalence now use the
+  `~/.netrc` entry for the server's host, as bitbake's fetcher does, or
+  `user:password` in `YOCACHE_URL`. The new `YOCACHE_CA_BUNDLE`,
+  `YOCACHE_CLIENT_CERT` and `YOCACHE_CLIENT_KEY` set a private CA and a
+  client certificate (mTLS) for all of them, `wget` included. With a
+  password in `YOCACHE_URL`, or with `YOCACHE_CA_BUNDLE` or
+  `YOCACHE_CLIENT_CERT`, `YOCACHE_SSTATE_FETCHER` is now on by default, since
+  bitbake's own sstate check can't use them. See "Behind a reverse proxy" on
+  the website for nginx examples, including anonymous read-only access next
+  to authenticated uploads.
 
 ### Fixed
 - A private CA set with `SSL_CERT_FILE` now works for mirror downloads too:

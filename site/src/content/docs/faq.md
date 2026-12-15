@@ -46,6 +46,17 @@ Yes — that's the intended setup. Uploads are written atomically, so a reader
 never sees a half-uploaded artifact, and concurrent uploads of the same
 artifact resolve cleanly.
 
+## Can I require a password or a client certificate?
+
+Yes, with a reverse proxy in front of YoCache: the server itself checks
+neither. The layer does the client side for every request a build makes,
+hash equivalence included: a password from `~/.netrc` (or `YOCACHE_URL`), a
+private CA, and a client certificate for mTLS. To let everyone read but only
+some builds write, have the proxy send the others to the read-only port. The
+one exception is raw-TCP hash equivalence on releases before Scarthgap, which
+can't authenticate. See [Behind a reverse
+proxy](../reverse-proxy/#authentication).
+
 ## Do I need a database or other services?
 
 No. The server is one static binary; its operational state lives in a single

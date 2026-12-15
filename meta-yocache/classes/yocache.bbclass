@@ -73,6 +73,19 @@ def _yocache_wget_tls(d):
 FETCHCMD_wget ??= "${@'/usr/bin/env wget --tries=2 --timeout=100' if _yocache_wget_tls(d) else ''}"
 FETCHCMD_wget:append = "${@' ' + _yocache_wget_tls(d) if _yocache_wget_tls(d) else ''}"
 
+# bitbake's hash-equivalence client can't be given a CA, a client certificate
+# or credentials other than in BB_HASHSERVE itself, which gets logged (see
+# lib/yocache/hashequiv_client.py); give it the layer's, in this process,
+# when BB_HASHSERVE is this server.
+def _yocache_hashequiv_client(d):
+    try:
+        hashserve = d.getVar("BB_HASHSERVE")
+        client = _yocache_lib(d, "hashequiv_client")
+        if client.needed(hashserve):
+            client.install(hashserve, _yocache_lib(d, "transport").from_datastore(d))
+    except Exception as exc:
+        bb.warn("yocache: hash equivalence TLS settings and credentials not applied: %s" % exc)
+
 # --- Hash-equivalence (BB_HASHSERVE) default -------------------------------
 # Point bitbake's hash-equivalence at this yocache instance unless the user
 # already set BB_HASHSERVE somewhere (local.conf/site.conf/a distro conf):
@@ -85,6 +98,10 @@ FETCHCMD_wget:append = "${@' ' + _yocache_wget_tls(d) if _yocache_wget_tls(d) el
 # because that's also a weak default and this class is inherited (via INHERIT)
 # after bitbake.conf is parsed, so this one wins the fallback slot when nothing
 # else set the variable for real.
+#
+# Without user:password, even if YOCACHE_URL has them: OE-core logs this URL
+# in every task log that reports a unihash. The layer sends credentials for it
+# another way (see _yocache_hashequiv_client below).
 def _yocache_hashserve_default(d):
     import urllib.parse
     url = urllib.parse.urlsplit(d.getVar("YOCACHE_URL"))
@@ -93,7 +110,7 @@ def _yocache_hashserve_default(d):
         # proxy at https://proxy/cache1 gets wss://proxy/cache1/hashequiv.
         scheme = "wss" if url.scheme == "https" else "ws"
         path = url.path.rstrip("/")
-        return "%s://%s%s/hashequiv" % (scheme, url.netloc, path)
+        return "%s://%s%s/hashequiv" % (scheme, url.netloc.rpartition("@")[2], path)
     host = url.hostname or ""
     return "%s:6767" % ("[%s]" % host if ":" in host else host)
 
@@ -317,6 +334,9 @@ python () {
     # yocache_config_parsed for the cooker (the setscene check). Where it
     # isn't, the same http(s) URL simply goes to stock Wget.
     _yocache_register_fetcher(d)
+    # Likewise for the hash-equivalence client's TLS and credentials: here for the
+    # task workers (they report unihashes), at ConfigParsed for the cooker.
+    _yocache_hashequiv_client(d)
 
     # SSTATEPOSTCREATEFUNCS: must be set via d.appendVar, not a text operator.
     # sstate.bbclass hard-assigns SSTATEPOSTCREATEFUNCS = "" at parse time;
@@ -435,6 +455,7 @@ def yocache_checkhashes(sq_data, d, siginfo=False, currentcount=0, summary=True,
 python yocache_config_parsed () {
     # Cooker side of the sstate fetcher (see the anonymous function above).
     _yocache_register_fetcher(d)
+    _yocache_hashequiv_client(d)
     # Chain yocache_checkhashes in front of the configured hash check. Idempotent:
     # a memory-resident server re-fires ConfigParsed on every reparse.
     if d.getVar("YOCACHE_BATCH_HASHCHECK") == "1":

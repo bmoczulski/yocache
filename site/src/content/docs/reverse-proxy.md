@@ -207,8 +207,9 @@ trust your CA. Either:
   YOCACHE_CA_BUNDLE = "/path/to/ca.pem"
   ```
   The layer trusts it, on top of the system store, for its own requests
-  (uploads, the batched sstate check, the end-of-build summary) and passes
-  it to `wget` for mirror downloads.
+  (uploads, the batched sstate check, the end-of-build summary), passes it
+  to `wget` for mirror downloads, and gives it to bitbake's
+  hash-equivalence client.
 
 `SSL_CERT_FILE` and `SSL_CERT_DIR` are honored as well, as bitbake honors
 them: from `local.conf`, or from the environment when let through with
@@ -221,6 +222,121 @@ If you make your own CA, give its certificate the `basicConstraints = CA:TRUE`
 and `keyUsage = keyCertSign` extensions. Python 3.13 and later reject a CA
 certificate without them.
 
+## Authentication
+
+The proxy can ask builders for a password (HTTP Basic) or a client
+certificate (mTLS) before it lets them through, on everything or only on
+some paths. YoCache itself doesn't check either; it only sees what the proxy
+lets through. Digest authentication isn't supported: Python's side of
+bitbake only sends Basic. Over HTTPS, Basic is just as safe.
+
+### Passwords in `~/.netrc`
+
+Put the credentials in `~/.netrc` on the build host, readable only by you
+(`chmod 600`):
+
+```
+machine cache.example.com login builder password s3cret
+```
+
+That one entry covers everything a build sends: bitbake's mirror downloads
+(`wget` reads `.netrc` itself) and sstate checks, and the layer's uploads,
+batched sstate check, end-of-build summary and hash-equivalence connection.
+Python refuses a `~/.netrc` that others can read, while `wget` doesn't, so
+with the wrong permissions downloads work but uploads fail. In
+kas-container, set `NETRC_FILE` to the file's path before running it.
+
+The password stays out of bitbake's configuration, so no log of the build
+contains it.
+
+### Passwords in `YOCACHE_URL`
+
+Or put them in the URL, in `local.conf`:
+
+```
+YOCACHE_URL = "https://builder:s3cret@cache.example.com"
+```
+
+This covers the same requests as a `.netrc` entry. bitbake's own per-object
+sstate check can't use a password in the URL, so the layer checks sstate
+with its own fetcher instead (`YOCACHE_SSTATE_FETCHER` is on by default
+then).
+
+The password becomes part of bitbake's configuration, though. The layer
+never shows it in its own messages, and keeps it out of the
+`BB_HASHSERVE` it derives, but bitbake shows it as it would for any mirror
+URL with a password in it: in the debug lines of fetch and setscene task
+logs (mirror URLs, the `wget` command line) and in its event log under
+`tmp/log/eventlog/`.
+
+If that's acceptable where you build, say because only the people who
+already know the password can read those logs, this is the simplest way to
+set things up: one line in `local.conf`, and nothing to provision on each
+build host. Where build logs travel further, to a CI dashboard, an artifact
+store or a bug report, `.netrc` is the safer choice.
+
+### Client certificates (mTLS)
+
+```
+YOCACHE_CLIENT_CERT = "/path/to/client.pem"
+YOCACHE_CLIENT_KEY  = "/path/to/client.key"   # unless it's in client.pem
+```
+
+The certificate goes with the layer's own requests, `wget`'s downloads and
+the hash-equivalence connection, and only to a server that asks for one.
+
+### Anonymous reads, authenticated writes
+
+A proxy can't tell a hash-equivalence read from a write: both travel inside
+one WebSocket. So rather than rules per request, let the proxy decide who
+the builder is, and send anonymous ones to YoCache's [read-only
+port](../server-configuration/#read-only-listeners) (6769). YoCache then
+refuses their uploads, and answers their hash-equivalence reports without
+storing them.
+
+By path, with a password for writers:
+
+```nginx
+location /rw/ {
+    auth_basic           "YoCache";
+    auth_basic_user_file /etc/nginx/yocache.htpasswd;
+    include snippets/proxy-params.conf;
+    proxy_pass http://yocache:6768/;
+}
+location /ro/ {
+    include snippets/proxy-params.conf;
+    proxy_pass http://yocache:6769/;
+}
+```
+
+Writers use `YOCACHE_URL = "https://cache.example.com/rw"` with a `.netrc`
+entry; everyone else uses `https://cache.example.com/ro`.
+
+Or on one URL, by client certificate:
+
+```nginx
+upstream yocache_rw { server yocache:6768; }
+upstream yocache_ro { server yocache:6769; }
+map $ssl_client_verify $yocache_upstream {
+    SUCCESS yocache_rw;
+    default yocache_ro;
+}
+server {
+    # ... listen, ssl_certificate as above
+    ssl_client_certificate /etc/ssl/builders-ca.pem;
+    ssl_verify_client      optional;
+    location / {
+        include snippets/proxy-params.conf;
+        proxy_pass http://$yocache_upstream;
+    }
+}
+```
+
+The `upstream` blocks matter: `proxy_pass` with a variable looks the name up
+at request time, which works for an `upstream` name but needs a `resolver`
+for a host name. A builder without a certificate gets one warning per build
+that its uploads are refused, and otherwise builds as usual.
+
 ## Known limitations
 
 - **Raw-TCP hash equivalence doesn't go through the HTTPS proxy.** Releases
@@ -228,6 +344,10 @@ certificate without them.
   listener instead. An nginx `stream` relay can carry it (see [Client
   configuration](#client-configuration)), but only unencrypted, on its own
   port per instance, and with the relay's address in YoCache's logs.
+- **Raw-TCP hash equivalence can't authenticate.** On releases before
+  Scarthgap, bitbake's raw-TCP client sends neither a password nor a client
+  certificate. Restrict that port by network instead, or point those builders
+  at YoCache's read-only raw-TCP port (6766).
 - **Duplicate uploads still send their data.** The uploader asks with
   `Expect: 100-continue`, so that YoCache can refuse an object it already has
   before the body is sent. nginx answers `100 Continue` itself, so behind it
