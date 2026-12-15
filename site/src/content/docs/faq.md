@@ -46,6 +46,14 @@ Yes — that's the intended setup. Uploads are written atomically, so a reader
 never sees a half-uploaded artifact, and concurrent uploads of the same
 artifact resolve cleanly.
 
+## Does it work with signed sstate?
+
+Yes, with bitbake's own GPG signing and nothing to configure on the YoCache
+side: signatures are uploaded, stored and evicted together with their
+archives, and verifying builds check them as usual. Let only the signing
+build write to the cache and give everyone else the read-only port; see
+[Signed sstate](../signed-sstate/).
+
 ## Can I require a password or a client certificate?
 
 Yes, with a reverse proxy in front of YoCache: the server itself checks
