@@ -48,6 +48,31 @@ YOCACHE_CA_BUNDLE ??= ""
 YOCACHE_CLIENT_CERT ??= ""
 YOCACHE_CLIENT_KEY ??= ""
 
+# wget, which bitbake runs to download mirror objects, gets the same TLS
+# settings as arguments: GnuTLS builds (Debian, Ubuntu) ignore SSL_CERT_FILE,
+# and none reads a client certificate from the environment. Only for an
+# https:// YOCACHE_URL. The arguments apply to every wget download, upstream
+# ones too: --ca-certificate adds to the system store rather than replacing
+# it, and a client certificate is sent only to a server that asks for one.
+# OE-core doesn't set FETCHCMD_wget (bitbake has a built-in default), so a
+# default is set here for the :append, only when it has anything to add.
+def _yocache_wget_tls(d):
+    if not (d.getVar("YOCACHE_URL") or "").startswith("https://"):
+        return ""
+    import os, shlex
+    s = _yocache_lib(d, "transport").settings(d)
+    args = []
+    ca = s["ca_bundle"] or s["cert_file"] or s["cert_dir"]
+    if ca:
+        args.append(("--ca-directory=" if os.path.isdir(ca) else "--ca-certificate=") + ca)
+    if s["client_cert"]:
+        args.append("--certificate=" + s["client_cert"])
+        args.append("--private-key=" + (s["client_key"] or s["client_cert"]))
+    return " ".join(shlex.quote(a) for a in args)
+
+FETCHCMD_wget ??= "${@'/usr/bin/env wget --tries=2 --timeout=100' if _yocache_wget_tls(d) else ''}"
+FETCHCMD_wget:append = "${@' ' + _yocache_wget_tls(d) if _yocache_wget_tls(d) else ''}"
+
 # --- Hash-equivalence (BB_HASHSERVE) default -------------------------------
 # Point bitbake's hash-equivalence at this yocache instance unless the user
 # already set BB_HASHSERVE somewhere (local.conf/site.conf/a distro conf):

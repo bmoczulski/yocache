@@ -196,30 +196,26 @@ is skipped.
 ## Private or self-signed certificates
 
 If the proxy's certificate isn't from a public CA, the build host has to
-trust your CA. **Add the CA to the build host's system trust store**
-(`update-ca-certificates` on Debian and Ubuntu), or to the image if you build
-in a container such as kas-container. Every tool a build uses reads the
-system store, so nothing else is needed.
+trust your CA. Either:
 
-If you can't change the trust store, you need both of these, because the two
-halves of a build look for certificates in different places:
+- **Add the CA to the build host's system trust store**
+  (`update-ca-certificates` on Debian and Ubuntu), or to the image if you
+  build in a container such as kas-container. Every tool a build uses reads
+  the system store, so nothing else is needed.
+- **Or point the layer at it**, in `local.conf`:
+  ```
+  YOCACHE_CA_BUNDLE = "/path/to/ca.pem"
+  ```
+  The layer trusts it, on top of the system store, for its own requests
+  (uploads, the batched sstate check, the end-of-build summary) and passes
+  it to `wget` for mirror downloads.
 
-- **bitbake's Python code** (mirror checks, uploads, hash equivalence) reads
-  `SSL_CERT_FILE`. bitbake removes most environment variables at startup,
-  so let this one through:
-  ```sh
-  export SSL_CERT_FILE=/path/to/ca.pem
-  export BB_ENV_PASSTHROUGH_ADDITIONS="$BB_ENV_PASSTHROUGH_ADDITIONS SSL_CERT_FILE"
-  ```
-- **`wget`**, which bitbake runs to download mirror objects, ignores
-  `SSL_CERT_FILE` when built with GnuTLS, as it is on Debian and Ubuntu.
-  Pass the CA explicitly:
-  ```
-  FETCHCMD_wget = "/usr/bin/env wget --tries=2 --timeout=100 --ca-certificate=/path/to/ca.pem"
-  ```
-  Without this line the mirror check still finds the objects, but every
-  download fails with `The certificate of '…' is not trusted` and bitbake
-  rebuilds them instead.
+`SSL_CERT_FILE` and `SSL_CERT_DIR` are honored as well, as bitbake honors
+them: from `local.conf`, or from the environment when let through with
+`BB_ENV_PASSTHROUGH_ADDITIONS`. Unlike `YOCACHE_CA_BUNDLE` they replace the
+system store, so point them at a full bundle. `wget` built with GnuTLS, as
+on Debian and Ubuntu, ignores `SSL_CERT_FILE`; the layer passes it on as
+`--ca-certificate` for an `https://` `YOCACHE_URL`.
 
 If you make your own CA, give its certificate the `basicConstraints = CA:TRUE`
 and `keyUsage = keyCertSign` extensions. Python 3.13 and later reject a CA
