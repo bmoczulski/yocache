@@ -5,6 +5,8 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## Unreleased
 
+## v0.2.2 - 2026-12-15
+
 ### Highlights
 - `--evict weighted-lru-sstate` keeps what is expensive to rebuild: in a
   replay of six months of real traffic, 100 GiB with it lost less rebuild
