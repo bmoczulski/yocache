@@ -30,6 +30,8 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - A private CA set with `SSL_CERT_FILE` now works for mirror downloads too:
   the layer passes it to `wget`, which ignores the variable when built with
   GnuTLS (Debian, Ubuntu), so every download used to fail.
+- An IPv6 address in `YOCACHE_URL` gave a broken `BB_HASHSERVE` on releases
+  before Scarthgap (raw-TCP hash equivalence).
 - When the server refuses every upload (wrong or missing credentials, a
   read-only port, a TLS error), the build says so once as a warning instead
   of a note per object.

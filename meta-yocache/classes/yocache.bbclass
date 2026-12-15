@@ -94,7 +94,8 @@ def _yocache_hashserve_default(d):
         scheme = "wss" if url.scheme == "https" else "ws"
         path = url.path.rstrip("/")
         return "%s://%s%s/hashequiv" % (scheme, url.netloc, path)
-    return "%s:6767" % url.netloc.split(":")[0]
+    host = url.hostname or ""
+    return "%s:6767" % ("[%s]" % host if ":" in host else host)
 
 BB_HASHSERVE ??= "${@_yocache_hashserve_default(d)}"
 
