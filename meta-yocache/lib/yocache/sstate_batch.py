@@ -90,6 +90,10 @@ def _post(tr, endpoint, ident, chunk, timeout):
             answer = json.load(resp)
             server_max = _advertised(resp.headers)
     except urllib.error.HTTPError as e:
+        # An error answer is an open response too: close it now rather than
+        # whenever the exception, kept as the raised error's __context__,
+        # gets collected.
+        e.close()
         if e.code == 413:
             raise _TooLarge(_advertised(e.headers)) from None
         if e.code in (404, 405, 501):
