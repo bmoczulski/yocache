@@ -20,6 +20,9 @@ opt-outs and tuning knobs with working defaults.
 | `YOCACHE_UPLOAD_THREADS` | `4` | How many artifacts are uploaded in parallel. |
 | `YOCACHE_BATCH_HASHCHECK` | `"1"` | Asks YoCache which of the build's sstate objects it has in a few batched requests, instead of bitbake's one HEAD per object at the start of every build ("Checking sstate mirror object availability"): for ~9000 objects that check drops from ~50 s to ~0.1 s. Objects YoCache lacks are still checked locally and against your other `SSTATE_MIRRORS`; if the batched request fails, or the server is too old to answer it, the build falls back to the normal per-object check. `"0"` turns it off. |
 | `YOCACHE_BATCH_CHUNK` | `4000` | Object names per batched request to start with (`YOCACHE_BATCH_HASHCHECK`). Smaller requests are sent automatically when a proxy refuses the size (413), so this rarely needs setting. |
+| `YOCACHE_CA_BUNDLE` | *(empty)* | CA certificate(s) to trust for an `https://` `YOCACHE_URL`: a PEM file, or a directory of hashed certificates. Added to the system store (or to `SSL_CERT_FILE`/`SSL_CERT_DIR`, also honored), not used instead of it. Covers the layer's own requests. |
+| `YOCACHE_CLIENT_CERT` | *(empty)* | Client certificate (PEM) for a proxy that requires one (mTLS). Sent by the layer's own requests, only to a server that asks for it. |
+| `YOCACHE_CLIENT_KEY` | *(empty)* | The private key for `YOCACHE_CLIENT_CERT`, if it isn't in the same PEM file. |
 | `YOCACHE_SSTATE_FETCHER` | `"0"` | **Experimental.** `"1"` makes bitbake's per-object sstate check against YoCache cheaper (persistent connections, no SSL setup per object): about 4–5× faster, still one request per object. |
 | `YOCACHE_UPLOAD_LOG_LEVEL` | `quiet` | `quiet` only logs upload failures/conflicts; `verbose` also logs a NOTE for every successful PUT and every skip (server already has it) — one line per artifact, handy for devel but noisy on routine builds. |
 

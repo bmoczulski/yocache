@@ -31,11 +31,13 @@ No bitbake imports: this module is tested on its own
 import json
 import threading
 import urllib.error
-import urllib.request
+
+from . import transport as _transport
 
 DEFAULT_CHUNK_PATHS = 4000
 MIN_CHUNK_PATHS = 100
 MAX_PATHS_HEADER = "X-Yocache-Batch-Max-Paths"
+ENDPOINT = "/api/v1/sstate/exists"
 
 _lock = threading.Lock()
 _learned = {}  # server base URL -> chunk size (paths) known to work
@@ -80,12 +82,11 @@ def _advertised(headers):
     return n if n > 0 else None
 
 
-def _post(endpoint, ident, chunk, timeout):
+def _post(tr, endpoint, ident, chunk, timeout):
     body = json.dumps(dict(ident, paths=chunk)).encode()
-    req = urllib.request.Request(endpoint, data=body, method="POST",
-                                 headers={"Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with tr.urlopen(ENDPOINT, data=body, method="POST", timeout=timeout,
+                        headers={"Content-Type": "application/json"}) as resp:
             answer = json.load(resp)
             server_max = _advertised(resp.headers)
     except urllib.error.HTTPError as e:
@@ -109,17 +110,20 @@ def _post(endpoint, ident, chunk, timeout):
     return [bool(x) for x in exists], server_max
 
 
-def exists(url, paths, ident=None, chunk_paths=None, timeout=60):
+def exists(url, paths, ident=None, chunk_paths=None, timeout=60, transport=None):
     """Return one bool per path, in order: does the yocache server at url
     (its base URL, e.g. http://host:6768) store that sstate object?
 
     ident is the build identity ({"machine": ..., "buildname": ...}) the
     server records the lookups under. chunk_paths overrides the starting
-    chunk size (a learned size takes precedence).
+    chunk size (a learned size takes precedence). transport (a
+    yocache.transport.Transport for url) carries TLS settings and
+    credentials; without one, url's own user:password or ~/.netrc apply.
     Raises BatchError when the check can't be completed.
     """
-    base = url.rstrip("/")
-    endpoint = base + "/api/v1/sstate/exists"
+    tr = transport or _transport.Transport(url)
+    base = tr.url
+    endpoint = tr.endpoint(ENDPOINT)
     ident = ident or {}
     with _lock:
         if base in _unsupported:
@@ -132,7 +136,7 @@ def exists(url, paths, ident=None, chunk_paths=None, timeout=60):
     while i < len(paths):
         chunk = paths[i:i + size]
         try:
-            answer, server_max = _post(endpoint, ident, chunk, timeout)
+            answer, server_max = _post(tr, endpoint, ident, chunk, timeout)
         except _Missing:
             with _lock:
                 first = base not in _unsupported

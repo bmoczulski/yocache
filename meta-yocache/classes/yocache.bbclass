@@ -27,6 +27,27 @@ YOCACHE_URL ??= "http://localhost:6768"
 # layer.conf, but sets LAYERDIR_yocache globally (see conf/layer-garburn.inc).
 YOCACHE_LAYER_LIBDIR ??= "${LAYERDIR_yocache}/lib"
 
+# Import yocache.<name> from the layer's lib/ dir.
+def _yocache_lib(d, name):
+    import importlib, sys
+    lib = d.getVar("YOCACHE_LAYER_LIBDIR")
+    if lib and lib not in sys.path:
+        sys.path.insert(0, lib)
+    return importlib.import_module("yocache." + name)
+
+# --- TLS and credentials ---------------------------------------------------
+# For a server behind an HTTPS reverse proxy (see lib/yocache/transport.py):
+#   YOCACHE_CA_BUNDLE    CA certificate(s) to trust for it, a PEM file or a
+#                        hashed directory, on top of the system store (or of
+#                        SSL_CERT_FILE / SSL_CERT_DIR, which are honored too)
+#   YOCACHE_CLIENT_CERT  client certificate (PEM), for mTLS
+#   YOCACHE_CLIENT_KEY   its private key, if not in YOCACHE_CLIENT_CERT
+# Credentials (HTTP Basic) come from user:password in YOCACHE_URL, else from
+# the ~/.netrc entry for its host, which is also what bitbake's fetcher uses.
+YOCACHE_CA_BUNDLE ??= ""
+YOCACHE_CLIENT_CERT ??= ""
+YOCACHE_CLIENT_KEY ??= ""
+
 # --- Hash-equivalence (BB_HASHSERVE) default -------------------------------
 # Point bitbake's hash-equivalence at this yocache instance unless the user
 # already set BB_HASHSERVE somewhere (local.conf/site.conf/a distro conf):
@@ -330,7 +351,8 @@ def yocache_checkhashes(sq_data, d, siginfo=False, currentcount=0, summary=True,
             # Chunked, sized to fit the server's and any proxy's body limit;
             # see lib/yocache/sstate_batch.py.
             exists = sstate_batch.exists(d.getVar("YOCACHE_URL"), paths, ident,
-                                         chunk_paths=int(d.getVar("YOCACHE_BATCH_CHUNK") or 0) or None)
+                                         chunk_paths=int(d.getVar("YOCACHE_BATCH_CHUNK") or 0) or None,
+                                         transport=_yocache_lib(d, "transport").from_datastore(d))
             remote = {tid for tid, ok in zip(ask, exists) if ok}
         except sstate_batch.BatchUnsupported as e:
             # An older server: say so once per process, not on each of the
@@ -506,7 +528,6 @@ yocache_uninative_upload[eventmask] = "bb.event.HeartbeatEvent"
 python yocache_build_lifecycle () {
     import json
     import urllib.parse
-    import urllib.request
 
     d = e.data
 
@@ -526,12 +547,14 @@ python yocache_build_lifecycle () {
         buildname = d.getVar("BUILDNAME")
         base_url = d.getVar("YOCACHE_URL")
         if not (buildname and base_url):
-            bb.note("yocache: build stats summary skipped (BUILDNAME=%r YOCACHE_URL=%r)"
-                    % (buildname, base_url))
+            bb.note("yocache: build stats summary skipped (BUILDNAME=%r, YOCACHE_URL %s)"
+                    % (buildname, "set" if base_url else "unset"))
             return
-        endpoint = "%s/api/build-stats/%s" % (base_url, urllib.parse.quote(buildname, safe=""))
         try:
-            with urllib.request.urlopen(endpoint, timeout=5) as resp:
+            from yocache import transport
+            tr = transport.from_datastore(d)
+            path = "api/build-stats/%s" % urllib.parse.quote(buildname, safe="")
+            with tr.urlopen(path, timeout=5) as resp:
                 stats = json.loads(resp.read().decode("utf-8"))
         except Exception as exc:
             bb.note("yocache: could not fetch build stats: %s" % exc)

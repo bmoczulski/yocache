@@ -16,25 +16,21 @@ involved -- unlike SSLSocket.recv(), which rejects MSG_PEEK, ruling out a
 peek-based shortcut for https://.
 """
 
-import http.client
-import urllib.parse
-
-
 class TwoPhasePut:
     """PUT a file-like body to path over a two-phase Expect: 100-continue
     exchange. One instance is good for exactly one request; use as a
     context manager so the connection is always closed:
 
-        with TwoPhasePut(base_url) as put:
+        with TwoPhasePut(transport) as put:
             status, headers, body = put.send(path, headers, fh)
+
+    transport is a yocache.transport.Transport: where the server is, its TLS
+    settings and credentials.
     """
 
-    def __init__(self, base_url, timeout=300):
-        parsed = urllib.parse.urlsplit(base_url)
-        conn_cls = (http.client.HTTPSConnection if parsed.scheme == "https"
-                    else http.client.HTTPConnection)
-        port = parsed.port or (443 if parsed.scheme == "https" else 80)
-        self._conn = conn_cls(parsed.hostname, port, timeout=timeout)
+    def __init__(self, transport, timeout=300):
+        self._conn = transport.connection(timeout)
+        self._headers = transport.headers()
 
     def __enter__(self):
         return self
@@ -50,7 +46,7 @@ class TwoPhasePut:
         body the raw bytes carried by whichever response was final."""
         self._conn.connect()
         self._conn.putrequest("PUT", path)
-        for k, v in headers.items():
+        for k, v in dict(headers, **self._headers).items():
             self._conn.putheader(k, v)
         self._conn.endheaders()  # headers only -- body not sent yet
 

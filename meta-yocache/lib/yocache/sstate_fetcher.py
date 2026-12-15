@@ -20,20 +20,21 @@ Wget's checkstatus rather than guessing.
 """
 
 import http.client
-import ssl
 import threading
 import urllib.parse
 
 import bb.fetch2
 from bb.fetch2.wget import Wget
 
+from . import transport as _transport
+
 
 class YocacheSstate(Wget):
     def __init__(self):
         super().__init__()
         self._local = threading.local()
-        self._ssl_lock = threading.Lock()
-        self._ssl_ctx = None
+        self._tr_lock = threading.Lock()
+        self._tr = {}  # YOCACHE_URL -> Transport
 
     def supports(self, ud, d):
         if ud.type not in ("http", "https"):
@@ -41,29 +42,25 @@ class YocacheSstate(Wget):
         base = (d.getVar("YOCACHE_URL") or "").rstrip("/")
         return bool(base) and ud.url.startswith(base + "/") and "/sstate/" in ud.url
 
-    def _context(self, d):
-        with self._ssl_lock:
-            if self._ssl_ctx is None:
-                if self.check_certs(d):
-                    self._ssl_ctx = ssl.create_default_context()
-                else:
-                    self._ssl_ctx = ssl._create_unverified_context()
-            return self._ssl_ctx
+    def _transport(self, d):
+        # supports() only claims URLs under YOCACHE_URL, so its host, TLS
+        # settings and credentials are the ones to use.
+        url = d.getVar("YOCACHE_URL")
+        with self._tr_lock:
+            tr = self._tr.get(url)
+            if tr is None:
+                tr = self._tr[url] = _transport.from_datastore(d)
+            return tr
 
-    def _conn(self, https, netloc, d, fresh=False):
+    def _conn(self, tr, fresh=False):
         conns = getattr(self._local, "conns", None)
         if conns is None:
             conns = self._local.conns = {}
-        key = (https, netloc)
-        c = conns.get(key)
+        c = conns.get(tr)
         if c is None or fresh:
             if c is not None:
                 c.close()
-            if https:
-                c = http.client.HTTPSConnection(netloc, timeout=30, context=self._context(d))
-            else:
-                c = http.client.HTTPConnection(netloc, timeout=30)
-            conns[key] = c
+            c = conns[tr] = tr.connection(30)
         return c
 
     def checkstatus(self, fetch, ud, d, try_again=True):
@@ -74,10 +71,12 @@ class YocacheSstate(Wget):
         # Wget.checkstatus does, so the path bytes on the wire are the same.
         parts = urllib.parse.urlparse(ud.url.split(";")[0])
         path = (parts.path or "/") + ("?" + parts.query if parts.query else "")
+        tr = self._transport(d)
+        headers = tr.headers({"Accept": "*/*", "User-Agent": "yocache-sstate-check"})
         for attempt in (0, 1):
-            c = self._conn(https, parts.netloc, d, fresh=attempt > 0)
+            c = self._conn(tr, fresh=attempt > 0)
             try:
-                c.request("HEAD", path, headers={"Accept": "*/*", "User-Agent": "yocache-sstate-check"})
+                c.request("HEAD", path, headers=headers)
                 r = c.getresponse()
                 r.read()
             except (OSError, http.client.HTTPException):

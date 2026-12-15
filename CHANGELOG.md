@@ -16,6 +16,13 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   cost are priced at what their build spent on the whole recipe. In a
   replay of six months of a real cache's traffic, it lost less rebuild time
   with 100 GiB than `lru-sstate` did with 400 GiB.
+- Builds can reach YoCache through a reverse proxy that asks for a password
+  or a client certificate. The layer's own requests (uploads, the batched
+  sstate check, the end-of-build summary) now use the `~/.netrc` entry for
+  the server's host, as bitbake's fetcher does, or `user:password` in
+  `YOCACHE_URL`. The new `YOCACHE_CA_BUNDLE`, `YOCACHE_CLIENT_CERT` and
+  `YOCACHE_CLIENT_KEY` set a private CA and a client certificate (mTLS) for
+  them.
 
 ## v0.2.1 - 2026-12-11
 

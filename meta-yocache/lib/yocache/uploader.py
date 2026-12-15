@@ -30,6 +30,7 @@ import threading
 import time
 import urllib.parse
 
+from . import transport as _transport
 from .two_phase_put import TwoPhasePut
 
 # Best-effort logging: `bb` exists inside bitbake; fall back to stderr so the
@@ -112,9 +113,12 @@ class Uploader:
     """
 
     def __init__(self, sock_path, base_url, threads, build_meta=None, skip_types=None,
-                 verbose=False):
+                 verbose=False, transport=None):
         self.sock_path = sock_path
-        self.base_url = base_url.rstrip("/")
+        # base_url may carry user:password; only transport.url, without
+        # them, goes into log lines.
+        self.transport = transport or _transport.Transport(base_url)
+        self.base_url = self.transport.url
         self.threads = max(1, int(threads))
         self.skip_types = frozenset(skip_types or ())
         self.build_meta = build_meta or {}
@@ -162,8 +166,12 @@ class Uploader:
         skip_note = ""
         if self.skip_types:
             skip_note = ", skipping %s" % "/".join(sorted(self.skip_types))
-        _note("listening on %s -> %s (%d workers%s)" % (
-            self.sock_path, self.base_url, self.threads, skip_note))
+        auth = self.transport.describe()
+        _note("listening on %s -> %s (%d workers%s%s)" % (
+            self.sock_path, self.base_url, self.threads, skip_note,
+            ", " + auth if auth else ""))
+        if self.transport.netrc_error:
+            _note(".netrc not used: %s" % self.transport.netrc_error)
 
     def stop(self, timeout=_DRAIN_TIMEOUT):
         if self.state != RUNNING:
@@ -277,7 +285,7 @@ class Uploader:
         # Keep YOCACHE_URL's own path: behind a reverse proxy the server may
         # live under a prefix (https://proxy/cache1), and dropping it would
         # send the upload to whatever the proxy serves at its root.
-        prefix = urllib.parse.urlsplit(self.base_url).path.rstrip("/")
+        prefix = self.transport.path
         req_path = "%s/%s/%s" % (prefix, kind, quoted_name)
         hdrs = {
             "Content-Type": "application/octet-stream",
@@ -313,7 +321,7 @@ class Uploader:
                 hdrs["X-BitBake-var-" + var] = value
 
         try:
-            with open(path, "rb") as fh, TwoPhasePut(self.base_url) as put:
+            with open(path, "rb") as fh, TwoPhasePut(self.transport) as put:
                 status, headers, body = put.send(req_path, hdrs, fh)
             self._handle_final(status, headers, url, size, body)
         except Exception as exc:
@@ -364,8 +372,9 @@ def start(d):
             return
 
         build_meta = {var: d.getVar(var) for var in _BUILD_META_VARS}
-        up = Uploader(sock_path, base_url, threads, build_meta, skip_types, verbose)
         try:
+            up = Uploader(sock_path, base_url, threads, build_meta, skip_types, verbose,
+                          _transport.from_datastore(d, base_url))
             up.start()
         except Exception as exc:
             _warn("could not start uploader: %s" % exc)
