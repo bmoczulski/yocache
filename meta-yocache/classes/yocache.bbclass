@@ -99,9 +99,18 @@ def _yocache_hashequiv_client(d):
 # after bitbake.conf is parsed, so this one wins the fallback slot when nothing
 # else set the variable for real.
 #
+# The raw-TCP listener lives on its own port, not the HTTP one in YOCACHE_URL,
+# so we can't derive its external address from the URL when the server sits
+# behind a port-remapping proxy. YOCACHE_HASHEQUIV_TCP_PORT is the escape
+# hatch: set it to whatever port the proxy forwards to the server's 6767.
+# It's TCP-only — on scarthgap and newer the WebSocket URL carries its port
+# in YOCACHE_URL itself.
+#
 # Without user:password, even if YOCACHE_URL has them: OE-core logs this URL
 # in every task log that reports a unihash. The layer sends credentials for it
 # another way (see _yocache_hashequiv_client below).
+YOCACHE_HASHEQUIV_TCP_PORT ??= "6767"
+
 def _yocache_hashserve_default(d):
     import urllib.parse
     url = urllib.parse.urlsplit(d.getVar("YOCACHE_URL"))
@@ -112,7 +121,8 @@ def _yocache_hashserve_default(d):
         path = url.path.rstrip("/")
         return "%s://%s%s/hashequiv" % (scheme, url.netloc.rpartition("@")[2], path)
     host = url.hostname or ""
-    return "%s:6767" % ("[%s]" % host if ":" in host else host)
+    port = d.getVar("YOCACHE_HASHEQUIV_TCP_PORT") or "6767"
+    return "%s:%s" % ("[%s]" % host if ":" in host else host, port)
 
 BB_HASHSERVE ??= "${@_yocache_hashserve_default(d)}"
 

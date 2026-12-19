@@ -50,7 +50,7 @@ The layer points bitbake's hash-equivalence at YoCache automatically:
   `YOCACHE_URL`, keeping its path, e.g.
   `wss://proxy.example.com/cache1/hashequiv`).
 - Older releases, whose bitbake has no `ws://` client: the raw-TCP listener
-  (`<host>:6767`).
+  (`<host>:${YOCACHE_HASHEQUIV_TCP_PORT}`).
 
 Set it yourself in `local.conf`/`site.conf` to override, e.g. to use a
 different hash-equivalence server than your YoCache server.
@@ -58,6 +58,29 @@ different hash-equivalence server than your YoCache server.
 The derived URL never carries a password: when the proxy asks for one, the
 layer sends it, and `YOCACHE_CA_BUNDLE`/`YOCACHE_CLIENT_CERT`, along with
 bitbake's connection.
+
+</td>
+</tr>
+<tr>
+<td class="cfg-key">
+
+### `YOCACHE_HASHEQUIV_TCP_PORT`
+
+- default `6767`
+
+</td>
+<td>
+
+External TCP port of the server's raw-TCP hash-equivalence listener, used
+only when the derived `BB_HASHSERVE` falls back to TCP (pre-scarthgap bitbake
+has no `ws://` client).
+
+Set this when a port-remapping proxy sits between the build and the server:
+it can't be worked out from `YOCACHE_URL`, since the TCP listener runs on
+a port separate from the HTTP one `YOCACHE_URL` names.
+
+On scarthgap and newer the WebSocket URL already carries the port from
+`YOCACHE_URL`, so this variable has no effect.
 
 </td>
 </tr>

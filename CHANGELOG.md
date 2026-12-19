@@ -5,6 +5,13 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## Unreleased
 
+### Added
+- `YOCACHE_HASHEQUIV_TCP_PORT` (default `6767`) lets the layer target a
+  non-default port for the server's raw-TCP hash-equivalence listener when a
+  port-remapping proxy sits between the build and the server. Only applies
+  pre-scarthgap, where bitbake falls back to the TCP listener; on scarthgap
+  and newer the WebSocket URL carries the port from `YOCACHE_URL` itself.
+
 ## v0.2.2 - 2026-12-15
 
 ### Highlights

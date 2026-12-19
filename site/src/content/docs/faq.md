@@ -16,7 +16,10 @@ enabled automatically and works on every supported release: bitbake's
 WebSocket transport requires **scarthgap or newer**
 (`ws://yourcache.local:6768/hashequiv`), and older releases — whose
 hash-equivalence client has no `ws://` support — use the server's raw-TCP
-listener instead (`yourcache.local:6767`, on by default). See
+listener instead (`yourcache.local:6767`, on by default; change the port
+with
+[`YOCACHE_HASHEQUIV_TCP_PORT`](../client-configuration/#yocache_hashequiv_tcp_port)
+when a proxy remaps it). See
 [Client configuration](../client-configuration/) if you need to override
 `BB_HASHSERVE` yourself.
 

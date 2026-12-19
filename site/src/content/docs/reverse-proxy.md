@@ -152,6 +152,8 @@ Mirrors, uploads, the end-of-build summary and hash equivalence all follow
 it. The layer derives `BB_HASHSERVE = "wss://cache.example.com/ci/hashequiv"`
 itself.
 
+### Releases before Scarthgap
+
 On releases before Scarthgap, bitbake's hash-equivalence client can't speak
 WebSocket, and the layer falls back to YoCache's raw-TCP listener on port
 6767. That isn't HTTP, so it can't go through the proxy's `location` rules,
@@ -167,14 +169,16 @@ stream {
 }
 ```
 
-The `stream` block goes at the top level of `nginx.conf`, next to `http`.
+The `stream` block goes at the top level of `nginx.conf`, next to `http`, not
+inside it.
 On these releases the layer defaults `BB_HASHSERVE` to `YOCACHE_URL`'s
 hostname with port 6767, so a relay on that port needs no client setting;
-on any other port, set `BB_HASHSERVE = "cache.example.com:<port>"`. The
-relay has three limits: bitbake's raw-TCP client has no TLS, so the
+on any other port, set
+[`YOCACHE_HASHEQUIV_TCP_PORT`](../client-configuration/#yocache_hashequiv_tcp_port)
+to it. The relay has three limits: bitbake's raw-TCP client has no TLS, so the
 connection stays unencrypted; TCP has no paths to route by, so each instance
-needs its own port; and YoCache sees the relay's address, not the
-builder's.
+needs its own port; and YoCache's logs show the relay's address, not that of
+the machine running bitbake.
 
 ## Client addresses in logs
 
@@ -341,9 +345,9 @@ that its uploads are refused, and otherwise builds as usual.
 
 - **Raw-TCP hash equivalence doesn't go through the HTTPS proxy.** Releases
   before Scarthgap can't use the WebSocket endpoint and need YoCache's raw-TCP
-  listener instead. An nginx `stream` relay can carry it (see [Client
-  configuration](#client-configuration)), but only unencrypted, on its own
-  port per instance, and with the relay's address in YoCache's logs.
+  listener instead. An nginx `stream` relay can carry it (see [Releases
+  before Scarthgap](#releases-before-scarthgap)), but only unencrypted, on its
+  own port per instance, and with the relay's address in YoCache's logs.
 - **Raw-TCP hash equivalence can't authenticate.** On releases before
   Scarthgap, bitbake's raw-TCP client sends neither a password nor a client
   certificate. Restrict that port by network instead, or point those builders
