@@ -42,7 +42,7 @@ body=$(awk '
 # already markdown, taken verbatim.
 table=$(awk '
 	function fail(msg) { print "registry-overview: " msg > "/dev/stderr"; bad = 1; exit 1 }
-	/^<tr id=/ { inrow = 1; cell = 0; env = ""; def = ""; body = ""; next }
+	/^<tr>$/ { inrow = 1; cell = 0; env = ""; def = ""; body = ""; next }
 	!inrow { next }
 	/^<td/ { cell++; next }
 	/^<\/td>/ { next }

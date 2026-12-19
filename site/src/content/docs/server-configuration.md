@@ -20,10 +20,11 @@ which wins over the compiled-in default.
 <tr><th>Flag</th><th>What it does</th></tr>
 </thead>
 <tbody>
-<tr id="--addr">
+<tr>
 <td class="cfg-key">
 
-- arg `--addr`
+### `--addr`
+
 - env `YOCACHE_ADDR`
 - default `:6768`
 
@@ -34,10 +35,11 @@ Address the HTTP server listens on.
 
 </td>
 </tr>
-<tr id="--hashequiv-addr">
+<tr>
 <td class="cfg-key">
 
-- arg `--hashequiv-addr`
+### `--hashequiv-addr`
+
 - env `YOCACHE_HASHEQUIV_ADDR`
 - default `:6767`
 
@@ -52,10 +54,11 @@ On by default; set to `off`, `no` or `""` to disable it.
 
 </td>
 </tr>
-<tr id="--readonly-addr">
+<tr>
 <td class="cfg-key">
 
-- arg `--readonly-addr`
+### `--readonly-addr`
+
 - env `YOCACHE_READONLY_ADDR`
 - default `:6769`
 
@@ -70,10 +73,11 @@ On by default; set to `off`, `no` or `""` to disable it.
 
 </td>
 </tr>
-<tr id="--readonly-hashequiv-addr">
+<tr>
 <td class="cfg-key">
 
-- arg `--readonly-hashequiv-addr`
+### `--readonly-hashequiv-addr`
+
 - env `YOCACHE_READONLY_HASHEQUIV_ADDR`
 - default `:6766`
 
@@ -87,10 +91,11 @@ On by default (off with `--hash-equivalence off`); set to `off`, `no` or
 
 </td>
 </tr>
-<tr id="--hash-equivalence">
+<tr>
 <td class="cfg-key">
 
-- arg `--hash-equivalence`
+### `--hash-equivalence`
+
 - env `YOCACHE_HASH_EQUIVALENCE`
 - default `on`
 
@@ -112,10 +117,11 @@ On by default (off with `--hash-equivalence off`); set to `off`, `no` or
 
 </td>
 </tr>
-<tr id="--data-dir">
+<tr>
 <td class="cfg-key">
 
-- arg `--data-dir`
+### `--data-dir`
+
 - env `YOCACHE_DATA_DIR`
 - default `var`
 
@@ -130,10 +136,11 @@ Root directory for all persistent state:
 
 </td>
 </tr>
-<tr id="--quota">
+<tr>
 <td class="cfg-key">
 
-- arg `--quota`
+### `--quota`
+
 - env `YOCACHE_QUOTA`
 - default `0` (unlimited)
 
@@ -145,10 +152,11 @@ eviction (below) frees space on demand.
 
 </td>
 </tr>
-<tr id="--evict">
+<tr>
 <td class="cfg-key">
 
-- arg `--evict`
+### `--evict`
+
 - env `YOCACHE_EVICT`
 - default *(none)*
 
@@ -178,10 +186,11 @@ unlike bitbake's own hash-equivalence server.
 
 </td>
 </tr>
-<tr id="--block-recipe">
+<tr>
 <td class="cfg-key">
 
-- arg `--block-recipe`
+### `--block-recipe`
+
 - env `YOCACHE_BLOCK_RECIPE`
 - default *(none)*
 
@@ -196,10 +205,11 @@ Repeat the flag (or comma-separate the env var) to block more.
 
 </td>
 </tr>
-<tr id="--trusted-proxy">
+<tr>
 <td class="cfg-key">
 
-- arg `--trusted-proxy`
+### `--trusted-proxy`
+
 - env `YOCACHE_TRUSTED_PROXY`
 - default *(none)*
 
@@ -217,10 +227,11 @@ proxies: the header is otherwise ignored, because any client can send it.
 
 </td>
 </tr>
-<tr id="--build-stats-ttl">
+<tr>
 <td class="cfg-key">
 
-- arg `--build-stats-ttl`
+### `--build-stats-ttl`
+
 - env `YOCACHE_BUILD_STATS_TTL`
 - default `720h` (30 days)
 
@@ -231,10 +242,11 @@ How long to retain per-build download statistics.
 
 </td>
 </tr>
-<tr id="--metrics">
+<tr>
 <td class="cfg-key">
 
-- arg `--metrics`
+### `--metrics`
+
 - env `YOCACHE_METRICS`
 - default `true`
 

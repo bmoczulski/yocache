@@ -48,9 +48,10 @@
 
 /* Settings tables on the server/client configuration pages: two columns,
    so the description gets most of the width and can hold real paragraphs
-   and lists. The left column stacks name, env var and default as a
-   label-led list (written as markdown in the page), the first entry -- the
-   name itself -- in full size and bold. */
+   and lists. The left column is the name, then env var and default as a
+   label-led list. The name is a real markdown heading, so Starlight gives it
+   its id, hover anchor link and table-of-contents entry; here it's only
+   sized down to fit the table. */
 .cfg-table {
 	display: table;
 	width: 100%;
@@ -65,10 +66,16 @@
 	width: 1%;
 	white-space: nowrap;
 }
+.cfg-table td.cfg-key .sl-heading-wrapper {
+	font-size: var(--sl-text-sm);
+}
+.cfg-table td.cfg-key h3 {
+	font-size: inherit;
+}
 .cfg-table td.cfg-key ul {
 	list-style: none;
 	padding: 0;
-	margin: 0;
+	margin: 0.3rem 0 0;
 	font-size: var(--sl-text-xs);
 	color: var(--sl-color-gray-3);
 }
@@ -77,11 +84,6 @@
 }
 .cfg-table td.cfg-key li:first-child {
 	margin-top: 0;
-	font-size: var(--sl-text-sm);
-	color: var(--sl-color-white);
-}
-.cfg-table td.cfg-key li:first-child code {
-	font-weight: 600;
 }
 /* Phones: drop the table shape, one block per setting. */
 @media (max-width: 50rem) {

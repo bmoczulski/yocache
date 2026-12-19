@@ -14,10 +14,11 @@ opt-outs and tuning knobs with working defaults.
 <tr><th>Variable</th><th>What it does</th></tr>
 </thead>
 <tbody>
-<tr id="yocache_url">
+<tr>
 <td class="cfg-key">
 
-- `YOCACHE_URL`
+### `YOCACHE_URL`
+
 - default `http://localhost:6768`
 
 </td>
@@ -33,10 +34,11 @@ sstate mirrors to it and enables automatic uploads.
 
 </td>
 </tr>
-<tr id="bb_hashserve">
+<tr>
 <td class="cfg-key">
 
-- `BB_HASHSERVE`
+### `BB_HASHSERVE`
+
 - default derived from `YOCACHE_URL`
 
 </td>
@@ -59,10 +61,11 @@ bitbake's connection.
 
 </td>
 </tr>
-<tr id="sstate_hashequiv_report_taskdata">
+<tr>
 <td class="cfg-key">
 
-- `SSTATE_HASHEQUIV_REPORT_TASKDATA`
+### `SSTATE_HASHEQUIV_REPORT_TASKDATA`
+
 - default `"0"` (bitbake's own default)
 
 </td>
@@ -82,10 +85,11 @@ sensitive on a shared server.
 
 </td>
 </tr>
-<tr id="yocache_skip_fetch_types">
+<tr>
 <td class="cfg-key">
 
-- `YOCACHE_SKIP_FETCH_TYPES`
+### `YOCACHE_SKIP_FETCH_TYPES`
+
 - default *(empty)*
 
 </td>
@@ -97,10 +101,11 @@ populate-only mode.
 
 </td>
 </tr>
-<tr id="yocache_skip_upload_types">
+<tr>
 <td class="cfg-key">
 
-- `YOCACHE_SKIP_UPLOAD_TYPES`
+### `YOCACHE_SKIP_UPLOAD_TYPES`
+
 - default *(empty)*
 
 </td>
@@ -111,10 +116,11 @@ Artifact types **not** to upload: `sstate`, `downloads`, or `all`. With
 
 </td>
 </tr>
-<tr id="yocache_block_recipes">
+<tr>
 <td class="cfg-key">
 
-- `YOCACHE_BLOCK_RECIPES`
+### `YOCACHE_BLOCK_RECIPES`
+
 - default *(empty)*
 
 </td>
@@ -130,10 +136,11 @@ taskhash doesn't show it.
 
 </td>
 </tr>
-<tr id="yocache_upload_threads">
+<tr>
 <td class="cfg-key">
 
-- `YOCACHE_UPLOAD_THREADS`
+### `YOCACHE_UPLOAD_THREADS`
+
 - default `4`
 
 </td>
@@ -143,10 +150,11 @@ How many artifacts are uploaded in parallel.
 
 </td>
 </tr>
-<tr id="yocache_batch_hashcheck">
+<tr>
 <td class="cfg-key">
 
-- `YOCACHE_BATCH_HASHCHECK`
+### `YOCACHE_BATCH_HASHCHECK`
+
 - default `"1"`
 
 </td>
@@ -166,10 +174,11 @@ check drops from ~50 s to ~0.1 s.
 
 </td>
 </tr>
-<tr id="yocache_batch_chunk">
+<tr>
 <td class="cfg-key">
 
-- `YOCACHE_BATCH_CHUNK`
+### `YOCACHE_BATCH_CHUNK`
+
 - default `4000`
 
 </td>
@@ -181,10 +190,11 @@ so this rarely needs setting.
 
 </td>
 </tr>
-<tr id="yocache_ca_bundle">
+<tr>
 <td class="cfg-key">
 
-- `YOCACHE_CA_BUNDLE`
+### `YOCACHE_CA_BUNDLE`
+
 - default *(empty)*
 
 </td>
@@ -199,10 +209,11 @@ downloads (passed to wget) and hash equivalence.
 
 </td>
 </tr>
-<tr id="yocache_client_cert">
+<tr>
 <td class="cfg-key">
 
-- `YOCACHE_CLIENT_CERT`
+### `YOCACHE_CLIENT_CERT`
+
 - default *(empty)*
 
 </td>
@@ -214,10 +225,11 @@ for it.
 
 </td>
 </tr>
-<tr id="yocache_client_key">
+<tr>
 <td class="cfg-key">
 
-- `YOCACHE_CLIENT_KEY`
+### `YOCACHE_CLIENT_KEY`
+
 - default *(empty)*
 
 </td>
@@ -227,10 +239,11 @@ The private key for `YOCACHE_CLIENT_CERT`, if it isn't in the same PEM file.
 
 </td>
 </tr>
-<tr id="yocache_sstate_fetcher">
+<tr>
 <td class="cfg-key">
 
-- `YOCACHE_SSTATE_FETCHER`
+### `YOCACHE_SSTATE_FETCHER`
+
 - default off, but on in two setups (see description)
 
 </td>
@@ -253,10 +266,11 @@ sstate.
 
 </td>
 </tr>
-<tr id="yocache_upload_log_level">
+<tr>
 <td class="cfg-key">
 
-- `YOCACHE_UPLOAD_LOG_LEVEL`
+### `YOCACHE_UPLOAD_LOG_LEVEL`
+
 - default `quiet`
 
 </td>
