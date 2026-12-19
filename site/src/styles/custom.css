@@ -46,8 +46,60 @@
 	}
 }
 
-/* Keep the first column (flag names) from wrapping in the server config table. */
-.no-wrap-col1 table td:first-child,
-.no-wrap-col1 table th:first-child {
+/* Settings tables on the server/client configuration pages: two columns,
+   so the description gets most of the width and can hold real paragraphs
+   and lists. The left column stacks name, env var and default as a
+   label-led list (written as markdown in the page), the first entry -- the
+   name itself -- in full size and bold. */
+.cfg-table {
+	display: table;
+	width: 100%;
+}
+.cfg-table td {
+	vertical-align: top;
+}
+.cfg-table td > :first-child {
+	margin-top: 0;
+}
+.cfg-table td.cfg-key {
+	width: 1%;
 	white-space: nowrap;
+}
+.cfg-table td.cfg-key ul {
+	list-style: none;
+	padding: 0;
+	margin: 0;
+	font-size: var(--sl-text-xs);
+	color: var(--sl-color-gray-3);
+}
+.cfg-table td.cfg-key li {
+	margin-top: 0.3rem;
+}
+.cfg-table td.cfg-key li:first-child {
+	margin-top: 0;
+	font-size: var(--sl-text-sm);
+	color: var(--sl-color-white);
+}
+.cfg-table td.cfg-key li:first-child code {
+	font-weight: 600;
+}
+/* Phones: drop the table shape, one block per setting. */
+@media (max-width: 50rem) {
+	.cfg-table,
+	.cfg-table tbody,
+	.cfg-table tr,
+	.cfg-table td {
+		display: block;
+		width: auto !important;
+	}
+	.cfg-table td {
+		padding-inline: 0;
+	}
+	.cfg-table thead {
+		display: none;
+	}
+	.cfg-table td.cfg-key {
+		white-space: normal;
+		border-bottom: none;
+	}
 }

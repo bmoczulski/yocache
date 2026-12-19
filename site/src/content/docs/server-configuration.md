@@ -15,24 +15,239 @@ instead — handy for Docker and systemd, where env vars are the natural way
 to configure a container or unit. A CLI flag always wins over its env var,
 which wins over the compiled-in default.
 
-<div class="no-wrap-col1">
+<table class="cfg-table">
+<thead>
+<tr><th>Flag</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr id="--addr">
+<td class="cfg-key">
 
-| Flag | Env var | Default | What it does |
-| --- | --- | --- | --- |
-| `--addr` | `YOCACHE_ADDR` | `:6768` | Address the HTTP server listens on. |
-| `--hashequiv-addr` | `YOCACHE_HASHEQUIV_ADDR` | `:6767` | Address a second, dedicated raw-TCP hash-equivalence listener binds to — for pre-Scarthgap bitbake (Dunfell and earlier), whose hash-equivalence client has no `ws://` support. On by default; set to `off`, `no` or `""` to disable it. |
-| `--readonly-addr` | `YOCACHE_READONLY_ADDR` | `:6769` | Address of a second HTTP listener that serves everything `--addr` does but refuses every write: uploads and hash-equivalence reports. See [Read-only listeners](#read-only-listeners). On by default; set to `off`, `no` or `""` to disable it. |
-| `--readonly-hashequiv-addr` | `YOCACHE_READONLY_HASHEQUIV_ADDR` | `:6766` | The read-only counterpart of `--hashequiv-addr`, for pre-Scarthgap bitbake. On by default (off with `--hash-equivalence off`); set to `off`, `no` or `""` to disable it. |
-| `--hash-equivalence` | `YOCACHE_HASH_EQUIVALENCE` | `on` | `on`: serve hash equivalence, but only hand out a unihash whose sstate archive this server stores, and delete entries whose archive is gone at startup. That stops builds from being sent after archives that aren't there, which costs a recheck of everything downstream and a rebuild anyway. `off`: no hash-equivalence listeners at all (neither the WebSocket endpoint nor `--hashequiv-addr`); set `BB_HASHSERVE` on the clients yourself, since the layer points it at this server by default. `only`: hash equivalence without the archive check, for sstate kept somewhere else (a shared `SSTATE_DIR`, another mirror); every sstate and downloads request gets a 404, so set `YOCACHE_SKIP_UPLOAD_TYPES = "all"` on the clients to stop them uploading. |
-| `--data-dir` | `YOCACHE_DATA_DIR` | `var` | Root directory for all persistent state: the operational database (`yocache.db`), the blob stores (`downloads/`, `sstate/`), and the audit logs (`yocache.ledger.jsonl`, `yocache.access.jsonl`). |
-| `--quota` | `YOCACHE_QUOTA` | `0` (unlimited) | Total storage cap for all cached artifacts, e.g. `500GiB`. When full, eviction (below) frees space on demand. |
-| `--evict` | `YOCACHE_EVICT` | *(none)* | Eviction policy used when the quota is reached: `lru` removes the least-recently-used artifacts first, `lru-sstate` restricts that to sstate objects. `weighted-lru-sstate` also evicts only sstate, but ranks it by idle time × size ÷ rebuild cost: what goes first is what has sat unused longest, takes the most space and is cheapest to rebuild. The rebuild cost is what the layer reports for each object; for objects from older layers it is estimated from the time the build spent on the whole recipe. With equal sizes and costs it orders like `lru-sstate`, and no object is kept forever. Repeat the flag (or comma-separate the env var, e.g. `YOCACHE_EVICT=lru,lru-sstate`) to chain policies in order. An sstate task's archive and its `.siginfo`/`.sig` sidecars are always evicted together, and evicting one also updates hash equivalence: tasks that used it are moved to an equivalent archive that's still cached (one with the same output), or forgotten if there is none — no separate GC pass needed, unlike bitbake's own hash-equivalence server. |
-| `--block-recipe` | `YOCACHE_BLOCK_RECIPE` | *(none)* | Recipe name whose artifacts the cache should refuse to store or serve — an escape hatch for a recipe known to produce broken sstate. Repeat the flag (or comma-separate the env var) to block more. Never affects source downloads. |
-| `--trusted-proxy` | `YOCACHE_TRUSTED_PROXY` | *(none)* | Address or CIDR of a reverse proxy in front of YoCache, e.g. `10.0.0.5` or `10.0.0.0/24`. For requests from it, the client address in YoCache's log lines is taken from its `X-Forwarded-For` header rather than being the proxy's own address. Repeat the flag (or comma-separate the env var) for more. Only list your own proxies: the header is otherwise ignored, because any client can send it. See [Behind a reverse proxy](../reverse-proxy/#client-addresses-in-logs). |
-| `--build-stats-ttl` | `YOCACHE_BUILD_STATS_TTL` | `720h` (30 days) | How long to retain per-build download statistics. |
-| `--metrics` | `YOCACHE_METRICS` | `true` | Serve [Prometheus metrics](../metrics/) at `GET /metrics`. Set to `false` to turn the endpoint off. |
+- arg `--addr`
+- env `YOCACHE_ADDR`
+- default `:6768`
 
-</div>
+</td>
+<td>
+
+Address the HTTP server listens on.
+
+</td>
+</tr>
+<tr id="--hashequiv-addr">
+<td class="cfg-key">
+
+- arg `--hashequiv-addr`
+- env `YOCACHE_HASHEQUIV_ADDR`
+- default `:6767`
+
+</td>
+<td>
+
+Address of a second, dedicated raw-TCP hash-equivalence listener, for
+pre-Scarthgap bitbake (Dunfell and earlier), whose hash-equivalence client
+has no `ws://` support.
+
+On by default; set to `off`, `no` or `""` to disable it.
+
+</td>
+</tr>
+<tr id="--readonly-addr">
+<td class="cfg-key">
+
+- arg `--readonly-addr`
+- env `YOCACHE_READONLY_ADDR`
+- default `:6769`
+
+</td>
+<td>
+
+Address of a second HTTP listener that serves everything `--addr` does but
+refuses every write: uploads and hash-equivalence reports. See [Read-only
+listeners](#read-only-listeners).
+
+On by default; set to `off`, `no` or `""` to disable it.
+
+</td>
+</tr>
+<tr id="--readonly-hashequiv-addr">
+<td class="cfg-key">
+
+- arg `--readonly-hashequiv-addr`
+- env `YOCACHE_READONLY_HASHEQUIV_ADDR`
+- default `:6766`
+
+</td>
+<td>
+
+The read-only counterpart of `--hashequiv-addr`, for pre-Scarthgap bitbake.
+
+On by default (off with `--hash-equivalence off`); set to `off`, `no` or
+`""` to disable it.
+
+</td>
+</tr>
+<tr id="--hash-equivalence">
+<td class="cfg-key">
+
+- arg `--hash-equivalence`
+- env `YOCACHE_HASH_EQUIVALENCE`
+- default `on`
+
+</td>
+<td>
+
+- `on`: serve hash equivalence, but only hand out a unihash whose sstate
+  archive this server stores, and delete entries whose archive is gone at
+  startup. That stops builds from being sent after archives that aren't
+  there, which costs a recheck of everything downstream and a rebuild
+  anyway.
+- `off`: no hash-equivalence listeners at all (neither the WebSocket
+  endpoint nor `--hashequiv-addr`). Set `BB_HASHSERVE` on the clients
+  yourself, since the layer points it at this server by default.
+- `only`: hash equivalence without the archive check, for sstate kept
+  somewhere else (a shared `SSTATE_DIR`, another mirror). Every sstate and
+  downloads request gets a 404, so set `YOCACHE_SKIP_UPLOAD_TYPES = "all"`
+  on the clients to stop them uploading.
+
+</td>
+</tr>
+<tr id="--data-dir">
+<td class="cfg-key">
+
+- arg `--data-dir`
+- env `YOCACHE_DATA_DIR`
+- default `var`
+
+</td>
+<td>
+
+Root directory for all persistent state:
+
+- the operational database (`yocache.db`)
+- the blob stores (`downloads/`, `sstate/`)
+- the audit logs (`yocache.ledger.jsonl`, `yocache.access.jsonl`)
+
+</td>
+</tr>
+<tr id="--quota">
+<td class="cfg-key">
+
+- arg `--quota`
+- env `YOCACHE_QUOTA`
+- default `0` (unlimited)
+
+</td>
+<td>
+
+Total storage cap for all cached artifacts, e.g. `500GiB`. When full,
+eviction (below) frees space on demand.
+
+</td>
+</tr>
+<tr id="--evict">
+<td class="cfg-key">
+
+- arg `--evict`
+- env `YOCACHE_EVICT`
+- default *(none)*
+
+</td>
+<td>
+
+Eviction policy used when the quota is reached:
+
+- `lru` removes the least-recently-used artifacts first.
+- `lru-sstate` restricts that to sstate objects.
+- `weighted-lru-sstate` also evicts only sstate, but ranks it by idle time ×
+  size ÷ rebuild cost: what goes first is what has sat unused longest, takes
+  the most space and is cheapest to rebuild. The rebuild cost is what the
+  layer reports for each object; for objects from older layers it is
+  estimated from the time the build spent on the whole recipe. With equal
+  sizes and costs it orders like `lru-sstate`, and no object is kept
+  forever.
+
+Repeat the flag (or comma-separate the env var, e.g.
+`YOCACHE_EVICT=lru,lru-sstate`) to chain policies in order.
+
+An sstate task's archive and its `.siginfo`/`.sig` sidecars are always
+evicted together. Evicting one also updates hash equivalence: tasks that
+used it are moved to an equivalent archive that's still cached (one with the
+same output), or forgotten if there is none — no separate GC pass needed,
+unlike bitbake's own hash-equivalence server.
+
+</td>
+</tr>
+<tr id="--block-recipe">
+<td class="cfg-key">
+
+- arg `--block-recipe`
+- env `YOCACHE_BLOCK_RECIPE`
+- default *(none)*
+
+</td>
+<td>
+
+Recipe name whose artifacts the cache should refuse to store or serve — an
+escape hatch for a recipe known to produce broken sstate. Never affects
+source downloads.
+
+Repeat the flag (or comma-separate the env var) to block more.
+
+</td>
+</tr>
+<tr id="--trusted-proxy">
+<td class="cfg-key">
+
+- arg `--trusted-proxy`
+- env `YOCACHE_TRUSTED_PROXY`
+- default *(none)*
+
+</td>
+<td>
+
+Address or CIDR of a reverse proxy in front of YoCache, e.g. `10.0.0.5` or
+`10.0.0.0/24`. For requests from it, the client address in YoCache's log
+lines is taken from its `X-Forwarded-For` header rather than being the
+proxy's own address. See [Behind a reverse
+proxy](../reverse-proxy/#client-addresses-in-logs).
+
+Repeat the flag (or comma-separate the env var) for more. Only list your own
+proxies: the header is otherwise ignored, because any client can send it.
+
+</td>
+</tr>
+<tr id="--build-stats-ttl">
+<td class="cfg-key">
+
+- arg `--build-stats-ttl`
+- env `YOCACHE_BUILD_STATS_TTL`
+- default `720h` (30 days)
+
+</td>
+<td>
+
+How long to retain per-build download statistics.
+
+</td>
+</tr>
+<tr id="--metrics">
+<td class="cfg-key">
+
+- arg `--metrics`
+- env `YOCACHE_METRICS`
+- default `true`
+
+</td>
+<td>
+
+Serve [Prometheus metrics](../metrics/) at `GET /metrics`. Set to `false` to
+turn the endpoint off.
+
+</td>
+</tr>
+</tbody>
+</table>
 
 Both logs are plain JSONL — one JSON object per line — so they're easy to
 inspect with `jq` or load into any analytics tool.
