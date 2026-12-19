@@ -5,6 +5,8 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## Unreleased
 
+## v0.2.3 - 2026-12-19
+
 ### Added
 - `YOCACHE_HASHEQUIV_TCP_PORT` (default `6767`) lets the layer target a
   non-default port for the server's raw-TCP hash-equivalence listener when a
