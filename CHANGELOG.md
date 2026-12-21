@@ -5,6 +5,8 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## Unreleased
 
+## v0.2.4 - 2026-12-21
+
 ### Fixed
 - Builds with bitbake `master` (2.21.0, the development version for Yocto 6.2
   garburn) from commit `0b059b6aa` (December 2026) onwards no longer fail on
