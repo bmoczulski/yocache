@@ -545,8 +545,11 @@ YOCACHE_UPLOAD_LOG_LEVEL ??= "quiet"
 # Make the git mirror tarballs actually exist so there's something to upload:
 # without these, DL_DIR holds only the bare git2/<...> clone dir, no tarball
 # (see notes/git-mirror-tarballs.md). Weak so a build can still opt out.
-BB_GENERATE_MIRROR_TARBALLS ??= "1"
-BB_GENERATE_SHALLOW_TARBALLS ??= "1"
+# Bitbake master (2.21.0, for garburn) reads these with d.getBool() since
+# commit 0b059b6aa and refuses to parse a git:// SRC_URI if they are "1";
+# 2.20 and older make no hg mirror tarballs unless it is exactly "1".
+BB_GENERATE_MIRROR_TARBALLS ??= "${@'True' if hasattr(d, 'getBool') else '1'}"
+BB_GENERATE_SHALLOW_TARBALLS ??= "${@'True' if hasattr(d, 'getBool') else '1'}"
 
 # The uninative shim is fetched by uninative.bbclass in its own BuildStarted
 # handler, not by any recipe's do_fetch, so yocache_notify_dl never sees it.

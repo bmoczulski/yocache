@@ -5,6 +5,13 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## Unreleased
 
+### Fixed
+- Builds with bitbake `master` (2.21.0, the development version for Yocto 6.2
+  garburn) from commit `0b059b6aa` (December 2026) onwards no longer fail on
+  every `git://`, `gitsm://` and `hg://` source with "Variable
+  BB_GENERATE_MIRROR_TARBALLS should hold a boolean value". Nothing changes
+  for bitbake 2.20 (Yocto 6.1 blacksail) and older.
+
 ## v0.2.3 - 2026-12-19
 
 ### Added
