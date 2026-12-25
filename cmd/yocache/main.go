@@ -81,9 +81,9 @@ func main() {
 	metricsOn := flag.Bool("metrics", true, "serve Prometheus metrics at GET /metrics")
 	buildStatsTTL := timeSpan{rest: 30 * day, text: "30d"}
 	flag.Var(&buildStatsTTL, "build-stats-ttl", "how long to retain per-build download stats before garbage collection, as a `duration` (e.g. 30d, 720h or P30D)")
-	var evictPolicies []string
-	flag.Func("evict", "eviction `policy` to enable (lru, lru-sstate, weighted-lru-sstate); repeat to chain policies in order", func(v string) error {
-		evictPolicies = append(evictPolicies, v)
+	var evictSpecs []string
+	flag.Func("evict", "eviction `policy` to enable: lru, lru-sstate, lru-downloads or weighted-lru-sstate; repeat to chain policies in order", func(v string) error {
+		evictSpecs = append(evictSpecs, v)
 		return nil
 	})
 	var blockListRecipes []string
@@ -109,6 +109,16 @@ func main() {
 		os.Exit(1)
 	}
 	quotaBytes := int64(quotaUint)
+
+	var evictPolicies []*LRUPolicy
+	for _, spec := range evictSpecs {
+		p, err := parseEvictionPolicy(spec)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "invalid --evict value: %v\n", err)
+			os.Exit(1)
+		}
+		evictPolicies = append(evictPolicies, p)
+	}
 
 	switch *hashEquivMode {
 	case "on", "off", "only":
@@ -243,47 +253,15 @@ func main() {
 
 	// Build the eviction manager from --evict flags.
 	var policies []EvictionPolicy
-	for _, name := range evictPolicies {
-		switch name {
-		case "lru":
-			policies = append(policies, &LRUPolicy{
-				inventory: inv,
-				stores:    stores,
-				quota:     qt,
-				ledger:    ledger,
-				hashEquiv: store,
-				log:       log,
-			})
-		case "lru-sstate":
-			policies = append(policies, &LRUPolicy{
-				inventory: inv,
-				stores:    map[string]string{"sstate": sstateDir},
-				quota:     qt,
-				ledger:    ledger,
-				hashEquiv: store,
-				log:       log,
-				kind:      "sstate",
-			})
-		case "weighted-lru-sstate":
-			policies = append(policies, &LRUPolicy{
-				inventory: inv,
-				stores:    map[string]string{"sstate": sstateDir},
-				quota:     qt,
-				ledger:    ledger,
-				hashEquiv: store,
-				log:       log,
-				kind:      "sstate",
-				weighted:  true,
-			})
-		default:
-			log.Error("unknown eviction policy", "policy", name)
-			os.Exit(1)
-		}
+	for _, p := range evictPolicies {
+		p.inventory, p.stores, p.quota = inv, stores, qt
+		p.ledger, p.hashEquiv, p.log = ledger, store, log
+		policies = append(policies, p)
 	}
 	var evMgr *EvictionManager
 	if len(policies) > 0 {
 		evMgr = &EvictionManager{policies: policies, log: log}
-		log.Info("eviction enabled", "policies", evictPolicies)
+		log.Info("eviction enabled", "policies", evictSpecs)
 	}
 
 	// Wire the eviction manager into the uploaders now that it's built.

@@ -174,6 +174,7 @@ Eviction policy used when the quota is reached:
   estimated from the time the build spent on the whole recipe. With equal
   sizes and costs it orders like `lru-sstate`, and no object is kept
   forever.
+- `lru-downloads` restricts `lru` to source downloads.
 
 Repeat the flag, or comma-separate the env var, to chain policies. The first
 one frees as much of the missing space as it can; the next one runs only if

@@ -56,8 +56,8 @@ func (m *EvictionManager) TryFree(needed int64) (int64, error) {
 // blobGroup) — never per individual file, so an sstate archive and its
 // .siginfo/.sig sidecars always leave together.
 //
-// weighted-lru-sstate is the same policy with a different order: see
-// WeightedGroupCandidatesByKind.
+// Every --evict policy is this one with some fields set (see
+// parseEvictionPolicy): weighted-lru-sstate only changes the order.
 //
 // If kind is set, eviction is scoped to that store kind only (e.g. "sstate")
 // — blobs of other kinds are never considered, evicted, or touched. This

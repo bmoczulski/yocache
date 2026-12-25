@@ -604,3 +604,71 @@ func TestWeightedLRUPolicyEvictsBigCheapFirst(t *testing.T) {
 		t.Errorf("second Evict = %d, %v; want 100, nil", freed, err)
 	}
 }
+
+// newChain builds the policies of an --evict chain over fresh stores holding
+// blobs, given as "kind/path" → size and hours since the last access.
+func newChain(t *testing.T, chain string, quota int64, blobs map[string][2]int64) (*EvictionManager, *blobInventory) {
+	t.Helper()
+	inv, db := newTestInventory(t)
+	stores := map[string]string{"downloads": t.TempDir(), "sstate": t.TempDir()}
+	qt := &quotaTracker{limit: quota}
+	now := time.Now().Unix()
+	for name, b := range blobs {
+		kind, path, _ := strings.Cut(name, "/")
+		writeTestBlob(t, stores[kind], path, make([]byte, b[0]))
+		insertBlobAt(t, db, kind, path, b[0], now-b[1]*3600)
+		qt.used.Add(b[0])
+	}
+	m := &EvictionManager{log: slog.Default()}
+	for _, spec := range strings.Split(chain, ",") {
+		p, err := parseEvictionPolicy(spec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.inventory, p.stores, p.quota, p.log = inv, stores, qt, slog.Default()
+		m.policies = append(m.policies, p)
+	}
+	return m, inv
+}
+
+func remaining(t *testing.T, inv *blobInventory) string {
+	t.Helper()
+	recs, err := inv.LRUCandidates(100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, r := range recs {
+		names = append(names, r.Path)
+	}
+	return strings.Join(names, " ") // oldest first
+}
+
+func TestEvictionPolicyChains(t *testing.T) {
+	blobs := map[string][2]int64{
+		"downloads/d-old": {100, 5000},
+		"downloads/d-mid": {200, 300},
+		"downloads/d-new": {300, 1},
+		"sstate/s-old":    {100, 6000},
+		"sstate/s-new":    {100, 2},
+	}
+	for _, c := range []struct {
+		name, chain  string
+		needed       int64
+		freed        int64
+		wantInOldest string
+	}{
+		{"lru-downloads leaves sstate alone", "lru-downloads", 1000, 600, "s-old s-new"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m, inv := newChain(t, c.chain, 1000, blobs)
+			freed, err := m.TryFree(c.needed)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := remaining(t, inv); freed != c.freed || got != c.wantInOldest {
+				t.Errorf("freed %d, left %q; want %d, %q", freed, got, c.freed, c.wantInOldest)
+			}
+		})
+	}
+}
