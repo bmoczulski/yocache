@@ -5,6 +5,11 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## Unreleased
 
+### Added
+- `--build-stats-ttl` accepts days and weeks (`30d`, `4w`) and ISO 8601
+  durations (`P30D`, `P6M`), next to `720h` as before. A negative duration,
+  which deleted all statistics, is now refused.
+
 ## v0.2.4 - 2026-12-21
 
 ### Fixed

@@ -10,11 +10,12 @@ import (
 // newTestFlagSet builds a flag.FlagSet shaped like main()'s, so
 // applyEnvDefaults is exercised against the same flag names/types it runs
 // against in production.
-func newTestFlagSet() (fs *flag.FlagSet, addr, dataDir *string, buildStatsTTL *time.Duration, evict, blockRecipe *[]string) {
+func newTestFlagSet() (fs *flag.FlagSet, addr, dataDir *string, buildStatsTTL *timeSpan, evict, blockRecipe *[]string) {
 	fs = flag.NewFlagSet("test", flag.ContinueOnError)
 	addr = fs.String("addr", ":6768", "")
 	dataDir = fs.String("data-dir", "var", "")
-	buildStatsTTL = fs.Duration("build-stats-ttl", 720*time.Hour, "")
+	buildStatsTTL = &timeSpan{rest: 720 * time.Hour, text: "720h"}
+	fs.Var(buildStatsTTL, "build-stats-ttl", "")
 	evict = &[]string{}
 	fs.Func("evict", "", func(v string) error {
 		*evict = append(*evict, v)
@@ -111,5 +112,16 @@ func TestApplyEnvDefaultsNoEnvLeavesDefault(t *testing.T) {
 	}
 	if *addr != ":6768" {
 		t.Errorf("addr = %q, want compiled-in default when no env/CLI set", *addr)
+	}
+}
+
+func TestApplyEnvDefaultsTimeSpan(t *testing.T) {
+	t.Setenv("YOCACHE_BUILD_STATS_TTL", "P30D")
+	fs, _, _, ttl, _, _ := newTestFlagSet()
+	if err := applyEnvDefaults(fs); err != nil {
+		t.Fatalf("applyEnvDefaults: %v", err)
+	}
+	if ttl.rest != 30*day {
+		t.Errorf("ttl = %+v, want 30 days", *ttl)
 	}
 }

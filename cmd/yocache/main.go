@@ -79,7 +79,8 @@ func main() {
 	dataDir := flag.String("data-dir", "var", "root directory for all persistent state: operational database, blob stores, and audit logs")
 	quotaStr := flag.String("quota", "0", "total storage quota for all blob stores (e.g. 500MiB, 10GB); 0 means unlimited")
 	metricsOn := flag.Bool("metrics", true, "serve Prometheus metrics at GET /metrics")
-	buildStatsTTL := flag.Duration("build-stats-ttl", 30*24*time.Hour, "how long to retain per-build download stats before garbage collection (Go duration syntax, e.g. 720h)")
+	buildStatsTTL := timeSpan{rest: 30 * day, text: "30d"}
+	flag.Var(&buildStatsTTL, "build-stats-ttl", "how long to retain per-build download stats before garbage collection, as a `duration` (e.g. 30d, 720h or P30D)")
 	var evictPolicies []string
 	flag.Func("evict", "eviction `policy` to enable (lru, lru-sstate, weighted-lru-sstate); repeat to chain policies in order", func(v string) error {
 		evictPolicies = append(evictPolicies, v)
@@ -302,11 +303,11 @@ func main() {
 	// main() returning.
 	var bgTasks sync.WaitGroup
 	gcBuildStats := func() {
-		n, err := inv.GCBuildDownloads(*buildStatsTTL)
+		n, err := inv.GCBuildDownloads(buildStatsTTL)
 		if err != nil {
 			log.Warn("build-stats gc failed", "err", err)
 		} else if n > 0 {
-			log.Info("build-stats gc", "deleted_rows", n, "ttl", *buildStatsTTL)
+			log.Info("build-stats gc", "deleted_rows", n, "ttl", buildStatsTTL.String())
 		}
 		// recipe_builds has no TTL of its own: a total lives as long as
 		// any blob of its recipe and build does.

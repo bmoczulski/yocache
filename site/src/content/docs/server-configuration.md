@@ -246,12 +246,13 @@ proxies: the header is otherwise ignored, because any client can send it.
 ### `--build-stats-ttl`
 
 - env `YOCACHE_BUILD_STATS_TTL`
-- default `720h` (30 days)
+- default `30d`
 
 </td>
 <td>
 
-How long to retain per-build download statistics.
+How long to retain per-build download statistics: `30d`, `4w`, `720h`, or an
+ISO 8601 duration like `P30D`.
 
 </td>
 </tr>

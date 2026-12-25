@@ -429,8 +429,8 @@ func (b *blobInventory) Reconcile(stores map[string]string) (int64, error) {
 // ttl, keeping the table from growing forever. Returns the number of rows
 // removed. Uses last_seen rather than first_seen so a long-running build's
 // early downloads aren't GC'd out from under it before the build finishes.
-func (b *blobInventory) GCBuildDownloads(ttl time.Duration) (int64, error) {
-	cutoff := time.Now().Add(-ttl).Unix()
+func (b *blobInventory) GCBuildDownloads(ttl timeSpan) (int64, error) {
+	cutoff := ttl.before(time.Now()).Unix()
 	res, err := b.db.Exec(`DELETE FROM build_downloads WHERE last_seen < ?`, cutoff)
 	if err != nil {
 		return 0, fmt.Errorf("inventory gc build downloads: %w", err)
