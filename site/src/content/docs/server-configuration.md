@@ -175,8 +175,21 @@ Eviction policy used when the quota is reached:
   sizes and costs it orders like `lru-sstate`, and no object is kept
   forever.
 
-Repeat the flag (or comma-separate the env var, e.g.
-`YOCACHE_EVICT=lru,lru-sstate`) to chain policies in order.
+Repeat the flag, or comma-separate the env var, to chain policies. The first
+one frees as much of the missing space as it can; the next one runs only if
+that wasn't enough. Since `lru` covers everything, a policy listed after it
+effectively never runs.
+
+The sstate-only policies never evict downloads: sstate can be rebuilt, but an
+upstream source may disappear, and you may need the exact sources to
+reproduce an old release or for regulatory compliance. Choose what happens
+when downloads fill the quota and there is no sstate left to evict:
+
+- `YOCACHE_EVICT=weighted-lru-sstate` keeps every download and refuses new
+  uploads. Builds carry on, but new artifacts aren't cached, so watch the
+  disk usage.
+- `YOCACHE_EVICT=weighted-lru-sstate,lru` starts evicting the
+  least-recently-used downloads.
 
 An sstate task's archive and its `.siginfo`/`.sig` sidecars are always
 evicted together. Evicting one also updates hash equivalence: tasks that
