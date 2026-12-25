@@ -878,3 +878,42 @@ func TestPutStoresRebuildCost(t *testing.T) {
 		}
 	}
 }
+
+// Failing to delete what should be evicted is a fault on the server (500),
+// unlike having nothing left to evict (507).
+func TestPutStatusWhenEvictionFails(t *testing.T) {
+	for _, c := range []struct {
+		name             string
+		stuck, deletable int64 // bytes in the store, of a quota of 200
+		want             int
+	}{
+		{"nothing can be deleted", 200, 0, http.StatusInternalServerError},
+		{"too little can be deleted", 150, 50, http.StatusInternalServerError},
+		{"enough can be deleted", 100, 100, http.StatusCreated},
+		{"nothing to evict", 0, 0, http.StatusInsufficientStorage},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			u := testUploaderWithQuota(t, "downloads", 200)
+			u.quota.used.Store(200)
+			inv, db := newTestInventory(t)
+			if c.stuck > 0 {
+				// A non-empty directory can't be removed, not even by root.
+				writeTestBlob(t, filepath.Join(u.dir, "stuck"), "f", nil)
+				insertBlobAt(t, db, "downloads", "stuck", c.stuck, 1)
+			}
+			if c.deletable > 0 {
+				writeTestBlob(t, u.dir, "deletable", make([]byte, c.deletable))
+				insertBlobAt(t, db, "downloads", "deletable", c.deletable, 2)
+			}
+			u.eviction = &EvictionManager{log: u.log, policies: []EvictionPolicy{
+				&LRUPolicy{inventory: inv, stores: map[string]string{"downloads": u.dir}, quota: u.quota, log: u.log},
+			}}
+
+			rec := httptest.NewRecorder()
+			u.put(rec, putReq(t, "downloads", "new.tgz", strings.Repeat("x", 100)))
+			if rec.Code != c.want {
+				t.Errorf("status = %d, want %d", rec.Code, c.want)
+			}
+		})
+	}
+}

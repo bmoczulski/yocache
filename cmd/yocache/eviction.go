@@ -114,7 +114,8 @@ func (p *LRUPolicy) Name() string {
 // maxSize protect are left. Blobs in the inventory that no
 // longer exist on disk are cleaned up silently — they represent an external
 // delete and don't count toward freed (the space was already returned to the
-// OS).
+// OS). If it falls short because files could not be deleted, it returns an
+// error along with what it did free.
 func (p *LRUPolicy) Evict(needed int64) (int64, error) {
 	const batchSize = 50
 	// Both limits are checked here, on demand: nothing is evicted for its
@@ -132,6 +133,7 @@ func (p *LRUPolicy) Evict(needed int64) (int64, error) {
 		excess = used - p.maxSize
 	}
 	var freed int64
+	failed := false
 	for freed < needed && excess > 0 {
 		var cands []blobGroup
 		var err error
@@ -147,16 +149,26 @@ func (p *LRUPolicy) Evict(needed int64) (int64, error) {
 		if len(cands) == 0 {
 			break
 		}
+		progress := false
 		for _, g := range cands {
 			if freed >= needed || excess <= 0 {
 				break
 			}
-			freed += p.evictGroup(g)
+			n, stuck := p.evictGroup(g)
+			freed += n
+			failed = failed || stuck > 0
+			progress = progress || stuck < len(g.Members)
 			excess -= g.Size
+		}
+		if !progress {
+			break // the next query would return the same groups again, forever
 		}
 		if len(cands) < batchSize {
 			break // fewer than a full batch → store exhausted
 		}
+	}
+	if freed < needed && failed {
+		return freed, errors.New("lru evict: some files could not be deleted")
 	}
 	return freed, nil
 }
@@ -168,17 +180,21 @@ func (p *LRUPolicy) Evict(needed int64) (int64, error) {
 // error means the group isn't actually evicted yet, so leaving both the
 // quota accounting and the equivalence entry alone is the safe default,
 // retried on a future pass.
-func (p *LRUPolicy) evictGroup(g blobGroup) int64 {
+//
+// It returns the bytes freed and how many members are still there, in the
+// store or in the inventory.
+func (p *LRUPolicy) evictGroup(g blobGroup) (freed int64, stuck int) {
 	dir, ok := p.stores[g.Kind]
 	if !ok {
 		// Stale inventory entries for a store kind we no longer manage.
 		for _, m := range g.Members {
-			_ = p.inventory.Remove(m.Kind, m.Path)
+			if p.inventory.Remove(m.Kind, m.Path) != nil {
+				stuck++
+			}
 		}
-		return 0
+		return 0, stuck
 	}
 
-	var freed int64
 	clear := true
 	for _, m := range g.Members {
 		full := filepath.Join(dir, m.Path)
@@ -186,6 +202,7 @@ func (p *LRUPolicy) evictGroup(g blobGroup) int64 {
 			if !errors.Is(err, os.ErrNotExist) {
 				p.log.Warn("lru evict: remove failed", "path", full, "err", err)
 				clear = false
+				stuck++
 				continue
 			}
 			// File was deleted externally — clean the stale inventory record
@@ -193,11 +210,13 @@ func (p *LRUPolicy) evictGroup(g blobGroup) int64 {
 			// and we didn't free it in this run.
 			if err := p.inventory.Remove(m.Kind, m.Path); err != nil {
 				p.log.Warn("lru evict: inventory remove failed", "kind", m.Kind, "path", m.Path, "err", err)
+				stuck++
 			}
 			continue
 		}
 		if err := p.inventory.Remove(m.Kind, m.Path); err != nil {
 			p.log.Warn("lru evict: inventory remove failed", "kind", m.Kind, "path", m.Path, "err", err)
+			stuck++
 		}
 		p.quota.release(m.Size)
 		p.ledger.RecordArtifactEvicted(m.Kind, m.Path, p.Name(), "")
@@ -218,5 +237,5 @@ func (p *LRUPolicy) evictGroup(g blobGroup) int64 {
 		}
 	}
 
-	return freed
+	return freed, stuck
 }

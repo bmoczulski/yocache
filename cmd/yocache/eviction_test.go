@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -482,8 +483,8 @@ func TestLRUPolicyEvictPartialFailureLeavesGroupAndHashEquivIntact(t *testing.T)
 	}
 
 	freed, err := p.Evict(2000)
-	if err != nil {
-		t.Fatalf("Evict: %v", err)
+	if err == nil {
+		t.Error("Evict: no error, though it fell short because of the stuck archive")
 	}
 	if freed != 20 {
 		t.Errorf("freed = %d, want 20 (only the removable sibling)", freed)
@@ -694,5 +695,49 @@ func TestMaxAgeKeepsGroupWithFreshMember(t *testing.T) {
 	}
 	if got := remaining(t, inv); got != archive+".siginfo "+archive {
 		t.Errorf("left %q, want both files", got)
+	}
+}
+
+// More undeletable blobs than one batch holds used to make Evict query and
+// retry the same ones forever.
+func TestEvictGivesUpWhenNothingCanBeRemoved(t *testing.T) {
+	inv, db := newTestInventory(t)
+	dir := t.TempDir()
+	for i := range 60 {
+		// A non-empty directory can't be removed, not even by root.
+		name := fmt.Sprintf("stuck%02d", i)
+		writeTestBlob(t, filepath.Join(dir, name), "f", nil)
+		insertBlobAt(t, db, "downloads", name, 100, int64(i))
+	}
+	p := &LRUPolicy{inventory: inv, stores: map[string]string{"downloads": dir}, quota: &quotaTracker{}, log: slog.New(slog.DiscardHandler)}
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if freed, err := p.Evict(100); freed != 0 || err == nil {
+			t.Errorf("Evict = %d, %v; want 0 and an error", freed, err)
+		}
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("Evict is still running")
+	}
+}
+
+// Entries of blobs deleted behind the server's back free nothing, but
+// dropping them is progress: the blobs after them are still to be evicted.
+func TestEvictContinuesPastExternallyDeletedBlobs(t *testing.T) {
+	inv, db := newTestInventory(t)
+	dir := t.TempDir()
+	for i := range 60 {
+		insertBlobAt(t, db, "downloads", fmt.Sprintf("gone%02d", i), 100, int64(i))
+	}
+	writeTestBlob(t, dir, "present", make([]byte, 100))
+	insertBlobAt(t, db, "downloads", "present", 100, 1000)
+	p := &LRUPolicy{inventory: inv, stores: map[string]string{"downloads": dir}, quota: &quotaTracker{}, log: slog.New(slog.DiscardHandler)}
+
+	if freed, err := p.Evict(100); freed != 100 || err != nil {
+		t.Errorf("Evict = %d, %v; want 100, nil", freed, err)
 	}
 }

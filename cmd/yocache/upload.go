@@ -262,19 +262,29 @@ func (u *blobUploader) put(w http.ResponseWriter, r *http.Request) {
 	}
 
 	reserved := u.quota.reserve(net)
+	var evictErr error // of the last round
 	for !reserved {
 		// Recompute deficit each iteration: a concurrent upload may steal
 		// freshly-freed space, and each eviction round should only request what
 		// is still missing rather than the original net bytes.
 		deficit := u.quota.Used() + net - u.quota.limit
-		freed, err := u.eviction.TryFree(deficit)
-		if err != nil {
-			u.log.Warn("upload: eviction error", "kind", u.kind, "name", name, "err", err)
+		var freed int64
+		freed, evictErr = u.eviction.TryFree(deficit)
+		if evictErr != nil {
+			u.log.Warn("upload: eviction error", "kind", u.kind, "name", name, "err", evictErr)
 		}
 		if freed == 0 {
 			break // store exhausted or no eviction policy configured
 		}
 		reserved = u.quota.reserve(net)
+	}
+	if !reserved && evictErr != nil {
+		// There may be enough to evict, but the server failed to do it: that is
+		// a fault to fix, not a full cache.
+		u.log.Error("upload: cannot free space, eviction failed",
+			"kind", u.kind, "name", name, "err", evictErr, "remote", r.RemoteAddr)
+		http.Error(w, "cannot free space", http.StatusInternalServerError)
+		return
 	}
 	if !reserved {
 		u.log.Warn("upload: quota exceeded",

@@ -39,6 +39,14 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `--evict lru --evict lru-sstate`, for example, has to become `--evict
   lru-sstate --evict lru`.
 
+### Fixed
+- Eviction gives up when it can't delete any of the files it picked, e.g.
+  because of wrong permissions on the data directory. It used to retry them
+  forever, hanging the upload, keeping a CPU core busy and flooding the log.
+  The upload is now refused with `500 Internal Server Error`, as this is a
+  fault on the server; `507 Insufficient Storage` still means the quota is
+  full.
+
 ## v0.2.4 - 2026-12-21
 
 ### Fixed
