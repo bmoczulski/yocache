@@ -61,3 +61,57 @@ func TestParseEvictionPolicyInvalid(t *testing.T) {
 		t.Errorf("absolute size without a quota: %v", err)
 	}
 }
+
+func TestCheckEvictionChain(t *testing.T) {
+	for _, c := range []struct {
+		chain string
+		quota int64
+		want  []string // one per expected error
+	}{
+		{"", 0, nil},
+		{"", 1000, nil},
+		{"lru", 1000, nil},
+		{"max-age-downloads:180d,max-size-downloads:50%,weighted-lru-sstate", 1000, nil},
+		{"weighted-lru-sstate,lru", 1000, nil},
+		{"weighted-lru-sstate,lru-downloads", 1000, nil},
+		{"max-age:180d,lru", 1000, nil},
+		{"max-size-downloads:50%,max-age-downloads:180d", 1000, nil},
+		{"lru,weighted-lru-sstate", 1000, []string{"never has"}},
+		{"lru-sstate,max-size-sstate:50%", 1000, []string{"never has"}},
+		{"lru-sstate,lru-downloads,lru", 1000, []string{"never has"}},
+		{"weighted-lru-sstate,max-size-downloads:50%", 1000, []string{"only once"}},
+		{"weighted-lru-sstate,max-age:180d", 1000, []string{"only once"}},
+		{"max-size-downloads:30%", 1000, nil},
+		{"max-size-downloads:70%,max-size-sstate:60%,lru", 1000, nil},
+		{"max-size-downloads:100%,max-size-sstate:100%", 1000, nil},
+		{"max-size-downloads:50%,max-size-sstate:50%", 1001, nil}, // half a byte each
+		{"max-size-downloads:33.3%,max-size-sstate:66.7%", 1000, nil},
+		{"max-size-downloads:400,max-size-sstate:60%", 1000, nil},
+		{"max-size-downloads:399,max-size-sstate:60%", 1000, []string{"leave 1 B"}},
+		{"max-size-downloads:30%,max-size-sstate:50%,lru", 1000, []string{"leave 200 B"}},
+		{"max-size-downloads:60%,max-size-sstate:50%,max-size-downloads:40%", 1000, []string{"leave 100 B"}},
+		{"max-size-downloads:300,max-size-sstate:500", 0, []string{"--quota"}},
+		{"lru", 0, []string{"--quota"}},
+		{"lru,lru-sstate,lru-downloads", 0, []string{"--quota", "lru-sstate never", "lru-downloads never"}},
+	} {
+		var ps []*LRUPolicy
+		for _, spec := range strings.FieldsFunc(c.chain, func(r rune) bool { return r == ',' }) {
+			p, err := parseEvictionPolicy(spec, c.quota)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ps = append(ps, p)
+		}
+		var got []string
+		if err := checkEvictionChain(ps, c.quota); err != nil {
+			got = strings.Split(err.Error(), "\n")
+		}
+		ok := len(got) == len(c.want)
+		for i := 0; ok && i < len(got); i++ {
+			ok = strings.Contains(got[i], c.want[i])
+		}
+		if !ok {
+			t.Errorf("%q, quota %d: errors %q, want %q", c.chain, c.quota, got, c.want)
+		}
+	}
+}

@@ -5,7 +5,7 @@
 # two servers must never share a data dir.
 #
 # Usage: ab.sh <label>=<binary> [<label>=<binary> ...]
-# Environment: DATA_DIR (required)  PORT [16768]  SERVER_ARGS [--hashequiv-addr "" --evict lru-sstate]
+# Environment: DATA_DIR (required)  PORT [16768]  SERVER_ARGS [--hashequiv-addr ""]
 #              URLS [./check-urls.json]  AB_STEPS [replay sustained]
 #              replay.sh knobs VUS, RUNS; sustained.sh knobs SUSTAINED_VUS [64], DURATION
 #              OUT [bench/results/ab-<ts>]
@@ -14,7 +14,7 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/../.." && pwd)
 : "${DATA_DIR:?set DATA_DIR=<yocache data dir>}"
 PORT=${PORT:-16768}; BASE=http://localhost:$PORT
-SERVER_ARGS=${SERVER_ARGS:---hashequiv-addr= --evict lru-sstate}
+SERVER_ARGS=${SERVER_ARGS:---hashequiv-addr=}
 OUT=${OUT:-$REPO/bench/results/ab-$(date +%Y%m%d-%H%M%S)}
 mkdir -p "$OUT"
 if curl -sf "$BASE/healthz" >/dev/null; then echo "port $PORT is busy: stop that server first" >&2; exit 1; fi

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"strconv"
@@ -90,4 +91,67 @@ func parseMaxSize(s string, quota int64) (int64, error) {
 		return 0, fmt.Errorf("the limit is above --quota (%s)", humanize.IBytes(uint64(quota)))
 	}
 	return int64(v), nil
+}
+
+// checkEvictionChain refuses policies that can't do what they are there for.
+// A policy runs only when the ones before it couldn't free enough, so after
+// an lru or weighted-lru, which goes on until its kind is empty, nothing of
+// that kind is left for a later one. The error lists every problem, one per
+// line.
+func checkEvictionChain(policies []*LRUPolicy, quota int64) error {
+	if len(policies) == 0 {
+		return nil
+	}
+	var errs []error
+	if quota == 0 {
+		errs = append(errs, errors.New("nothing is ever evicted without --quota: set one, or remove --evict"))
+	}
+	// A single limit leaves the other kind unrestricted, so only two of them
+	// can keep part of the quota from being used.
+	limits := map[string]int64{} // kind → lowest max-size
+	for _, p := range policies {
+		if l, ok := limits[p.kind]; p.maxSize > 0 && (!ok || p.maxSize < l) {
+			limits[p.kind] = p.maxSize
+		}
+	}
+	// quota-dl > ss rather than dl+ss < quota, which could overflow.
+	if dl, ss := limits["downloads"], limits["sstate"]; dl > 0 && ss > 0 && quota-dl > ss {
+		errs = append(errs, fmt.Errorf("max-size-downloads and max-size-sstate leave %s of --quota unused: raise one, or remove one",
+			humanize.IBytes(uint64(quota-dl-ss))))
+	}
+	drained := map[string]string{} // kind → first policy that empties it
+	for _, p := range policies {
+		kinds := []string{p.kind}
+		if p.kind == "" {
+			kinds = []string{"downloads", "sstate"}
+		}
+		limited := p.maxAge != nil || p.maxSize > 0
+
+		reachable := false
+		for _, k := range kinds {
+			if drained[k] == "" {
+				reachable = true
+			}
+		}
+		switch {
+		case !reachable:
+			errs = append(errs, fmt.Errorf("%s never has anything to evict: %s before it covers the same artifacts",
+				p.Name(), drained[kinds[0]]))
+		case limited:
+			for _, k := range []string{"downloads", "sstate"} {
+				if by := drained[k]; by != "" {
+					errs = append(errs, fmt.Errorf("%s would run only once %s has evicted all %s: put %s first",
+						p.Name(), by, k, p.Name()))
+				}
+			}
+		}
+		if !limited {
+			for _, k := range kinds {
+				if drained[k] == "" {
+					drained[k] = p.Name()
+				}
+			}
+		}
+	}
+	return errors.Join(errs...)
 }

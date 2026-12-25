@@ -144,7 +144,7 @@ Helper scripts wrap the container invocations (rootless Podman by default):
 ```sh
 ./build.sh   # go build + go vet + go test -race, all ./cmd/... inside the container
 ./shell.sh   # interactive shell in the toolchain container
-./serve.sh   # run the locally-built ./yocache binary (--evict lru)
+./serve.sh   # run the locally-built ./yocache binary (no quota)
 ./test-layer.sh  # meta-yocache's Python: unit tests + sstate naming check, on the host
 ```
 

@@ -190,7 +190,8 @@ Eviction policy used when the quota is reached:
 Repeat the flag, or comma-separate the env var, to chain policies. The first
 one frees as much of the missing space as it can; the next one runs only if
 that wasn't enough. Since `lru` covers everything, a policy listed after it
-effectively never runs.
+would never run. The server refuses to start when the order makes a policy
+pointless, or when there is no `--quota`.
 
 The sstate-only policies never evict downloads: sstate can be rebuilt, but an
 upstream source may disappear, and you may need the exact sources to

@@ -83,7 +83,7 @@ so they never count towards a real build's statistics.
 
 ```sh
 # A/B two builds of the server (stop whatever listens on the port first):
-DATA_DIR=/path/to/data SERVER_ARGS="--hashequiv-addr= --evict lru-sstate" \
+DATA_DIR=/path/to/data SERVER_ARGS="--hashequiv-addr= --evict lru-sstate --quota 15GiB" \
   bench/server/ab.sh old=/path/to/yocache-old new=/path/to/yocache-new
 ```
 

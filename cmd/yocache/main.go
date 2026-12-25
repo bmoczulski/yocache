@@ -120,6 +120,10 @@ func main() {
 		}
 		evictPolicies = append(evictPolicies, p)
 	}
+	if err := checkEvictionChain(evictPolicies, quotaBytes); err != nil {
+		fmt.Fprintf(os.Stderr, "invalid --evict policies:\n%v\n", err)
+		os.Exit(1)
+	}
 
 	switch *hashEquivMode {
 	case "on", "off", "only":

@@ -8,6 +8,8 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Highlights
 - New `--evict` policies limit downloads or sstate by age or by size, so
   unused downloads no longer pile up at the expense of sstate.
+- The server no longer starts with `--evict` policies that can never take
+  effect, such as any without a `--quota`.
 
 ### Added
 - `--build-stats-ttl` accepts days and weeks (`30d`, `4w`) and ISO 8601
@@ -26,6 +28,16 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   --evict weighted-lru-sstate` stops downloads that are never evicted from
   squeezing out sstate. The limit applies only once the quota is full, and
   can't be above the quota.
+
+### Changed
+- The server refuses to start with `--evict` policies that can't work as
+  listed: any policy without a `--quota`, one that never runs because an
+  earlier policy already covers the same artifacts, a size or age limit
+  placed after a policy it was meant to run before, or size limits for
+  downloads and sstate that add up to less than the quota. The first two
+  were silently accepted until now, so check your configuration before upgrading:
+  `--evict lru --evict lru-sstate`, for example, has to become `--evict
+  lru-sstate --evict lru`.
 
 ## v0.2.4 - 2026-12-21
 
