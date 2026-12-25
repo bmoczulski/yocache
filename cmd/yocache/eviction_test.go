@@ -659,6 +659,9 @@ func TestEvictionPolicyChains(t *testing.T) {
 		wantInOldest string
 	}{
 		{"lru-downloads leaves sstate alone", "lru-downloads", 1000, 600, "s-old s-new"},
+		{"max-age takes both kinds, only old ones", "max-age:100d", 1000, 200, "d-mid s-new d-new"},
+		{"max-age stops once enough is free", "max-age:100d", 50, 100, "d-old d-mid s-new d-new"},
+		{"max-age of one kind", "max-age-downloads:P100D", 1000, 100, "s-old d-mid s-new d-new"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			m, inv := newChain(t, c.chain, 1000, blobs)
@@ -670,5 +673,21 @@ func TestEvictionPolicyChains(t *testing.T) {
 				t.Errorf("freed %d, left %q; want %d, %q", freed, got, c.freed, c.wantInOldest)
 			}
 		})
+	}
+}
+
+// TestMaxAgeKeepsGroupWithFreshMember: an old sidecar doesn't make its
+// recently used archive old, and the two are never split.
+func TestMaxAgeKeepsGroupWithFreshMember(t *testing.T) {
+	archive := "sstate:foo::1:r0::14:aaaa_package.tgz"
+	m, inv := newChain(t, "max-age-sstate:30d", 1000, map[string][2]int64{
+		"sstate/" + archive:              {100, 1},
+		"sstate/" + archive + ".siginfo": {10, 5000},
+	})
+	if freed, err := m.TryFree(1000); err != nil || freed != 0 {
+		t.Errorf("TryFree = %d, %v; want 0, nil", freed, err)
+	}
+	if got := remaining(t, inv); got != archive+".siginfo "+archive {
+		t.Errorf("left %q, want both files", got)
 	}
 }

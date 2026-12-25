@@ -6,10 +6,10 @@ import (
 )
 
 // parseEvictionPolicy turns one --evict value into a policy that only has
-// its selection fields set (kind, weighted); the caller
+// its selection fields set (kind, weighted, maxAge); the caller
 // fills in the stores and other dependencies.
 func parseEvictionPolicy(spec string) (*LRUPolicy, error) {
-	name, _, hasArg := strings.Cut(spec, ":")
+	name, arg, hasArg := strings.Cut(spec, ":")
 
 	p := &LRUPolicy{}
 	base := name
@@ -31,6 +31,18 @@ func parseEvictionPolicy(spec string) (*LRUPolicy, error) {
 		if hasArg {
 			return fail(name + " takes no value")
 		}
+	case "max-age":
+		if arg == "" {
+			return fail("needs a duration, e.g. " + name + ":180d")
+		}
+		age, err := parseTimeSpan(arg)
+		if err != nil {
+			return fail(err.Error())
+		}
+		if age.isZero() {
+			return fail("the duration must be longer than zero")
+		}
+		p.maxAge = &age
 	default:
 		return fail("unknown policy")
 	}

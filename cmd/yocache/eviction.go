@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"os"
 	"path/filepath"
 	"time"
@@ -57,7 +58,8 @@ func (m *EvictionManager) TryFree(needed int64) (int64, error) {
 // .siginfo/.sig sidecars always leave together.
 //
 // Every --evict policy is this one with some fields set (see
-// parseEvictionPolicy): weighted-lru-sstate only changes the order.
+// parseEvictionPolicy): weighted-lru-sstate changes the order, max-age*
+// stops before the store is empty.
 //
 // If kind is set, eviction is scoped to that store kind only (e.g. "sstate")
 // — blobs of other kinds are never considered, evicted, or touched. This
@@ -83,12 +85,18 @@ type LRUPolicy struct {
 	// are cheap to rebuild go first. Needs kind, as only sstate has a
 	// rebuild cost.
 	weighted bool
+	// maxAge, if set, limits eviction to groups nobody has accessed for
+	// this long.
+	maxAge *timeSpan
 }
 
 func (p *LRUPolicy) Name() string {
 	name := "lru"
-	if p.weighted {
+	switch {
+	case p.weighted:
 		name = "weighted-lru"
+	case p.maxAge != nil:
+		name = "max-age"
 	}
 	if p.kind == "" {
 		return name
@@ -97,12 +105,19 @@ func (p *LRUPolicy) Name() string {
 }
 
 // Evict removes the oldest groups (by their most-recently-accessed member)
-// until freed >= needed or the store is empty. Blobs in the inventory that no
+// until freed >= needed, the store is empty, or only groups that maxAge
+// protects are left. Blobs in the inventory that no
 // longer exist on disk are cleaned up silently — they represent an external
 // delete and don't count toward freed (the space was already returned to the
 // OS).
 func (p *LRUPolicy) Evict(needed int64) (int64, error) {
 	const batchSize = 50
+	// Checked here, on demand: nothing is evicted for its age while the
+	// quota still has room.
+	cutoff := int64(math.MaxInt64)
+	if p.maxAge != nil {
+		cutoff = p.maxAge.before(time.Now()).Unix()
+	}
 	var freed int64
 	for freed < needed {
 		var cands []blobGroup
@@ -110,10 +125,8 @@ func (p *LRUPolicy) Evict(needed int64) (int64, error) {
 		switch {
 		case p.weighted:
 			cands, err = p.inventory.WeightedGroupCandidatesByKind(p.kind, time.Now().Unix(), batchSize)
-		case p.kind == "":
-			cands, err = p.inventory.LRUGroupCandidates(batchSize)
 		default:
-			cands, err = p.inventory.LRUGroupCandidatesByKind(p.kind, batchSize)
+			cands, err = p.inventory.IdleGroupCandidates(p.kind, cutoff, batchSize)
 		}
 		if err != nil {
 			return freed, fmt.Errorf("lru evict: %w", err)

@@ -175,6 +175,12 @@ Eviction policy used when the quota is reached:
   sizes and costs it orders like `lru-sstate`, and no object is kept
   forever.
 - `lru-downloads` restricts `lru` to source downloads.
+- `max-age:180d` evicts only artifacts nobody has requested for that long,
+  longest unused first. `max-age-sstate:180d` and `max-age-downloads:180d`
+  restrict that to one kind. The age is given like `180d`, `26w` or `720h`,
+  or as an ISO 8601 duration like `P180D` or `P6M` (six calendar months).
+  Like every policy, it runs only when space is needed: old artifacts stay
+  as long as there is room.
 
 Repeat the flag, or comma-separate the env var, to chain policies. The first
 one frees as much of the missing space as it can; the next one runs only if

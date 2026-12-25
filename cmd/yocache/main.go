@@ -82,7 +82,7 @@ func main() {
 	buildStatsTTL := timeSpan{rest: 30 * day, text: "30d"}
 	flag.Var(&buildStatsTTL, "build-stats-ttl", "how long to retain per-build download stats before garbage collection, as a `duration` (e.g. 30d, 720h or P30D)")
 	var evictSpecs []string
-	flag.Func("evict", "eviction `policy` to enable: lru, lru-sstate, lru-downloads or weighted-lru-sstate; repeat to chain policies in order", func(v string) error {
+	flag.Func("evict", "eviction `policy` to enable: lru or max-age:<duration>, optionally limited to one kind with -sstate or -downloads (e.g. max-age-downloads:180d), or weighted-lru-sstate; repeat to chain policies in order", func(v string) error {
 		evictSpecs = append(evictSpecs, v)
 		return nil
 	})

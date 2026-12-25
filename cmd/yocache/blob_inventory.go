@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -267,45 +268,36 @@ type blobGroup struct {
 // accessed member, so a rarely-touched sidecar never drags a still-hot
 // archive out of the cache early.
 func (b *blobInventory) LRUGroupCandidates(limit int) ([]blobGroup, error) {
-	rows, err := b.db.Query(`
-		SELECT b.kind, b.path, b.size, g.group_key
-		FROM blobs b
-		JOIN (
-			SELECT kind, COALESCE(checksum, path) AS group_key, MAX(accessed_at) AS eff
-			FROM blobs
-			GROUP BY kind, group_key
-			ORDER BY eff ASC
-			LIMIT ?
-		) g ON b.kind = g.kind AND COALESCE(b.checksum, b.path) = g.group_key
-		ORDER BY g.eff ASC, g.group_key`,
-		limit,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("inventory lru group candidates: %w", err)
-	}
-	defer rows.Close()
-	return scanBlobGroups(rows)
+	return b.IdleGroupCandidates("", math.MaxInt64, limit)
 }
 
 // LRUGroupCandidatesByKind is LRUGroupCandidates restricted to a single store
 // kind — the eviction order for a kind-scoped LRU policy (e.g. lru-sstate).
 func (b *blobInventory) LRUGroupCandidatesByKind(kind string, limit int) ([]blobGroup, error) {
+	return b.IdleGroupCandidates(kind, math.MaxInt64, limit)
+}
+
+// IdleGroupCandidates returns groups in LRU order, only those whose every
+// member was last accessed before cutoff (Unix seconds). An empty kind means
+// all kinds.
+func (b *blobInventory) IdleGroupCandidates(kind string, cutoff int64, limit int) ([]blobGroup, error) {
 	rows, err := b.db.Query(`
 		SELECT b.kind, b.path, b.size, g.group_key
 		FROM blobs b
 		JOIN (
 			SELECT kind, COALESCE(checksum, path) AS group_key, MAX(accessed_at) AS eff
 			FROM blobs
-			WHERE kind = ?
+			WHERE ? = '' OR kind = ?
 			GROUP BY kind, group_key
+			HAVING eff < ?
 			ORDER BY eff ASC
 			LIMIT ?
 		) g ON b.kind = g.kind AND COALESCE(b.checksum, b.path) = g.group_key
 		ORDER BY g.eff ASC, g.group_key`,
-		kind, limit,
+		kind, kind, cutoff, limit,
 	)
 	if err != nil {
-		return nil, fmt.Errorf("inventory lru group candidates by kind: %w", err)
+		return nil, fmt.Errorf("inventory lru group candidates: %w", err)
 	}
 	defer rows.Close()
 	return scanBlobGroups(rows)

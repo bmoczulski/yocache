@@ -11,6 +11,11 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   which deleted all statistics, is now refused.
 - `--evict lru-downloads` evicts only source downloads, as `lru-sstate` does
   for sstate.
+- `--evict max-age:180d` evicts only what nobody has requested for that long,
+  and `max-age-sstate` and `max-age-downloads` do so for one kind. Put before
+  another policy, it clears out unused artifacts first. Nothing is evicted
+  for its age while the quota has room. Takes `180d`, `26w`, `720h` or ISO
+  8601 (`P180D`, `P6M`).
 
 ## v0.2.4 - 2026-12-21
 
