@@ -5,6 +5,8 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## Unreleased
 
+## v0.2.5 - 2026-12-25
+
 ### Highlights
 - New `--evict` policies limit downloads or sstate by age or by size, so
   unused downloads no longer pile up at the expense of sstate.
