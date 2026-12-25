@@ -621,7 +621,7 @@ func newChain(t *testing.T, chain string, quota int64, blobs map[string][2]int64
 	}
 	m := &EvictionManager{log: slog.Default()}
 	for _, spec := range strings.Split(chain, ",") {
-		p, err := parseEvictionPolicy(spec)
+		p, err := parseEvictionPolicy(spec, quota)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -662,6 +662,11 @@ func TestEvictionPolicyChains(t *testing.T) {
 		{"max-age takes both kinds, only old ones", "max-age:100d", 1000, 200, "d-mid s-new d-new"},
 		{"max-age stops once enough is free", "max-age:100d", 50, 100, "d-old d-mid s-new d-new"},
 		{"max-age of one kind", "max-age-downloads:P100D", 1000, 100, "s-old d-mid s-new d-new"},
+		{"max-size stops at the limit", "max-size-downloads:350", 1000, 300, "s-old s-new d-new"},
+		{"max-size frees no more than needed", "max-size-downloads:350", 50, 100, "s-old d-mid s-new d-new"},
+		{"max-size under the limit does nothing", "max-size-downloads:600", 1000, 0, "s-old d-old d-mid s-new d-new"},
+		{"max-size as a share of the quota", "max-size-sstate:10%", 1000, 100, "d-old d-mid s-new d-new"},
+		{"the chain falls through to the next policy", "max-age-downloads:100d,max-size-downloads:50%,weighted-lru-sstate", 200, 200, "d-mid s-new d-new"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			m, inv := newChain(t, c.chain, 1000, blobs)

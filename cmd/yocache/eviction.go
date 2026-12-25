@@ -58,8 +58,8 @@ func (m *EvictionManager) TryFree(needed int64) (int64, error) {
 // .siginfo/.sig sidecars always leave together.
 //
 // Every --evict policy is this one with some fields set (see
-// parseEvictionPolicy): weighted-lru-sstate changes the order, max-age*
-// stops before the store is empty.
+// parseEvictionPolicy): weighted-lru-sstate changes the order, max-age* and
+// max-size-* stop before the store is empty.
 //
 // If kind is set, eviction is scoped to that store kind only (e.g. "sstate")
 // — blobs of other kinds are never considered, evicted, or touched. This
@@ -88,6 +88,9 @@ type LRUPolicy struct {
 	// maxAge, if set, limits eviction to groups nobody has accessed for
 	// this long.
 	maxAge *timeSpan
+	// maxSize, if positive, limits eviction to what kind takes up beyond
+	// this many bytes. Needs kind.
+	maxSize int64
 }
 
 func (p *LRUPolicy) Name() string {
@@ -97,6 +100,8 @@ func (p *LRUPolicy) Name() string {
 		name = "weighted-lru"
 	case p.maxAge != nil:
 		name = "max-age"
+	case p.maxSize > 0:
+		name = "max-size"
 	}
 	if p.kind == "" {
 		return name
@@ -105,21 +110,29 @@ func (p *LRUPolicy) Name() string {
 }
 
 // Evict removes the oldest groups (by their most-recently-accessed member)
-// until freed >= needed, the store is empty, or only groups that maxAge
-// protects are left. Blobs in the inventory that no
+// until freed >= needed, the store is empty, or only groups that maxAge or
+// maxSize protect are left. Blobs in the inventory that no
 // longer exist on disk are cleaned up silently — they represent an external
 // delete and don't count toward freed (the space was already returned to the
 // OS).
 func (p *LRUPolicy) Evict(needed int64) (int64, error) {
 	const batchSize = 50
-	// Checked here, on demand: nothing is evicted for its age while the
-	// quota still has room.
+	// Both limits are checked here, on demand: nothing is evicted for its
+	// age, or for its kind's size, while the quota still has room.
 	cutoff := int64(math.MaxInt64)
 	if p.maxAge != nil {
 		cutoff = p.maxAge.before(time.Now()).Unix()
 	}
+	excess := int64(math.MaxInt64)
+	if p.maxSize > 0 {
+		used, err := p.inventory.KindSize(p.kind)
+		if err != nil {
+			return 0, fmt.Errorf("lru evict: %w", err)
+		}
+		excess = used - p.maxSize
+	}
 	var freed int64
-	for freed < needed {
+	for freed < needed && excess > 0 {
 		var cands []blobGroup
 		var err error
 		switch {
@@ -135,10 +148,11 @@ func (p *LRUPolicy) Evict(needed int64) (int64, error) {
 			break
 		}
 		for _, g := range cands {
-			if freed >= needed {
+			if freed >= needed || excess <= 0 {
 				break
 			}
 			freed += p.evictGroup(g)
+			excess -= g.Size
 		}
 		if len(cands) < batchSize {
 			break // fewer than a full batch → store exhausted

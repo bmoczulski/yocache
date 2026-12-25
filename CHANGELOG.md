@@ -5,6 +5,10 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## Unreleased
 
+### Highlights
+- New `--evict` policies limit downloads or sstate by age or by size, so
+  unused downloads no longer pile up at the expense of sstate.
+
 ### Added
 - `--build-stats-ttl` accepts days and weeks (`30d`, `4w`) and ISO 8601
   durations (`P30D`, `P6M`), next to `720h` as before. A negative duration,
@@ -16,6 +20,12 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   another policy, it clears out unused artifacts first. Nothing is evicted
   for its age while the quota has room. Takes `180d`, `26w`, `720h` or ISO
   8601 (`P180D`, `P6M`).
+- `--evict max-size-downloads:50GiB` (or `:50%` of the quota) evicts
+  downloads only while they take up more than that, and `max-size-sstate`
+  does the same for sstate. For example, `--evict max-size-downloads:50%
+  --evict weighted-lru-sstate` stops downloads that are never evicted from
+  squeezing out sstate. The limit applies only once the quota is full, and
+  can't be above the quota.
 
 ## v0.2.4 - 2026-12-21
 

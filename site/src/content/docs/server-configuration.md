@@ -181,6 +181,11 @@ Eviction policy used when the quota is reached:
   or as an ISO 8601 duration like `P180D` or `P6M` (six calendar months).
   Like every policy, it runs only when space is needed: old artifacts stay
   as long as there is room.
+- `max-size-downloads:50GiB` evicts the least-recently-used downloads, but
+  only while downloads take up more than that; `max-size-sstate:50GiB` does
+  the same for sstate. The limit can also be a share of `--quota`, like
+  `50%`. It is checked only when space is needed, so while there is room,
+  either kind can grow past it.
 
 Repeat the flag, or comma-separate the env var, to chain policies. The first
 one frees as much of the missing space as it can; the next one runs only if

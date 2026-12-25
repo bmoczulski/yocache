@@ -303,6 +303,15 @@ func (b *blobInventory) IdleGroupCandidates(kind string, cutoff int64, limit int
 	return scanBlobGroups(rows)
 }
 
+// KindSize returns how many bytes the blobs of one store kind take up.
+func (b *blobInventory) KindSize(kind string) (int64, error) {
+	var n int64
+	if err := b.db.QueryRow(`SELECT COALESCE(SUM(size), 0) FROM blobs WHERE kind = ?`, kind).Scan(&n); err != nil {
+		return 0, fmt.Errorf("inventory size of %s: %w", kind, err)
+	}
+	return n, nil
+}
+
 // Rebuild cost bounds for WeightedGroupCandidatesByKind, in milliseconds.
 // fallbackRebuildMS prices a group nothing is known about (no rebuild_ms,
 // no build_ms: blobs from very old layers, or found on disk at startup)
