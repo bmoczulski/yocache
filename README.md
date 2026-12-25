@@ -99,7 +99,8 @@ locally — exactly as it would without YoCache.
 | [Getting started](https://yocache.dev/getting-started/) | Deploy the server, enable the layer |
 | [Why YoCache](https://yocache.dev/why-yocache/) | What problem it solves, and how |
 | [Running with Docker](https://yocache.dev/docker/) | Docker, Podman, Compose, volumes |
-| [Server configuration](https://yocache.dev/server-configuration/) | Flags, environment variables, quotas, eviction |
+| [Server configuration](https://yocache.dev/server-configuration/) | Flags, environment variables, quotas |
+| [Eviction policies](https://yocache.dev/eviction-policies/) | What to drop when the cache is full |
 | [Client configuration](https://yocache.dev/client-configuration/) | bitbake variables the layer reads |
 | [FAQ](https://yocache.dev/faq/) | Common questions |
 

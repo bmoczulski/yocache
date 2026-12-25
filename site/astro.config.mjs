@@ -53,9 +53,19 @@ export default defineConfig({
 			sidebar: [
 				{ label: 'Getting started', slug: 'getting-started' },
 				{ label: 'Why YoCache', slug: 'why-yocache' },
-				{ label: 'Running with Docker', slug: 'docker' },
-				{ label: 'Behind a reverse proxy', slug: 'reverse-proxy' },
-				{ label: 'Server configuration', slug: 'server-configuration' },
+				// Groups exist only in the menu: page URLs stay flat, because
+				// posts, READMEs and registry pages out there link to them. A
+				// redirect wouldn't do: GitHub Pages can only serve HTML ones,
+				// which lose the #anchor.
+				{
+					label: 'Server configuration',
+					items: [
+						{ label: 'Flags and variables', slug: 'server-configuration' },
+						{ label: 'Eviction policies', slug: 'eviction-policies' },
+						{ label: 'Running with Docker', slug: 'docker' },
+						{ label: 'Behind a reverse proxy', slug: 'reverse-proxy' },
+					],
+				},
 				{ label: 'Client configuration', slug: 'client-configuration' },
 				{ label: 'Signed sstate', slug: 'signed-sstate' },
 				{ label: 'Metrics and Grafana', slug: 'metrics' },

@@ -38,8 +38,8 @@ nobody has touched for the longest time. The cache stays within budget
 without anyone cleaning it manually.
 
 To keep source downloads and evict only sstate, use `--evict lru-sstate` or
-`--evict weighted-lru-sstate` instead. See
-[`--evict`](/server-configuration/#--evict) for how to combine policies.
+`--evict weighted-lru-sstate` instead. See [Eviction
+policies](../eviction-policies/) for all the options and how to combine them.
 
 ## One recipe produces broken sstate — do I have to flush the whole cache?
 

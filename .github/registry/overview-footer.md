@@ -23,7 +23,8 @@ https://yocache.dev/getting-started/
 | Page | Link |
 | --- | --- |
 | Getting started | https://yocache.dev/getting-started/ |
-| Server configuration (flags, quotas, eviction) | https://yocache.dev/server-configuration/ |
+| Server configuration (flags, quotas) | https://yocache.dev/server-configuration/ |
+| Eviction policies | https://yocache.dev/eviction-policies/ |
 | Client configuration (bitbake variables) | https://yocache.dev/client-configuration/ |
 | FAQ | https://yocache.dev/faq/ |
 | Releases & changelog | https://github.com/bmoczulski/yocache/releases |

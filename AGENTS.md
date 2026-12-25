@@ -316,6 +316,8 @@ missing: `./goreleaser check` or `./goreleaser release --snapshot --clean`).
 - **Every user-facing change also needs a `site/` update**, in the same
   commit/PR — new/changed flags in
   [server-configuration.md](site/src/content/docs/server-configuration.md),
+  eviction policies in
+  [eviction-policies.md](site/src/content/docs/eviction-policies.md),
   new/changed bitbake variables in
   [client-configuration.md](site/src/content/docs/client-configuration.md),
   new/changed metrics in [metrics.md](site/src/content/docs/metrics.md) (and

@@ -40,8 +40,9 @@ docker run -d --name yocache \
 `YOCACHE_QUOTA` caps the cache at 500 GiB and `YOCACHE_EVICT=lru-sstate`
 makes room by dropping the least-recently-used sstate objects, while source
 downloads are kept for good: sstate can always be rebuilt, but an upstream
-tarball can vanish. Size the quota to your disk; leave both out and the
-cache grows until the disk is full.
+tarball can vanish. See [Eviction policies](../eviction-policies/) for the
+alternatives. Size the quota to your disk; leave both out and the cache grows
+until the disk is full.
 
 The container starts as root just long enough to make sure
 `./yocache-data` is owned by uid `10001`, then drops privileges before

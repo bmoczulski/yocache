@@ -117,6 +117,8 @@ both for a cold tree and for a warm one you don't want to disturb.
 - **Every user-facing change also needs a `site/` update**, in the same
   commit or PR: new or changed flags in
   [server-configuration.md](site/src/content/docs/server-configuration.md),
+  eviction policies in
+  [eviction-policies.md](site/src/content/docs/eviction-policies.md),
   new or changed bitbake variables in
   [client-configuration.md](site/src/content/docs/client-configuration.md),
   and anything that invalidates an existing answer in

@@ -148,7 +148,7 @@ Root directory for all persistent state:
 <td>
 
 Total storage cap for all cached artifacts, e.g. `500GiB`. When full,
-eviction (below) frees space on demand.
+[eviction](../eviction-policies/) frees space on demand.
 
 </td>
 </tr>
@@ -163,52 +163,24 @@ eviction (below) frees space on demand.
 </td>
 <td>
 
-Eviction policy used when the quota is reached:
+What to evict when the quota is reached:
 
-- `lru` removes the least-recently-used artifacts first.
-- `lru-sstate` restricts that to sstate objects.
-- `weighted-lru-sstate` also evicts only sstate, but ranks it by idle time ×
-  size ÷ rebuild cost: what goes first is what has sat unused longest, takes
-  the most space and is cheapest to rebuild. The rebuild cost is what the
-  layer reports for each object; for objects from older layers it is
-  estimated from the time the build spent on the whole recipe. With equal
-  sizes and costs it orders like `lru-sstate`, and no object is kept
-  forever.
-- `lru-downloads` restricts `lru` to source downloads.
-- `max-age:180d` evicts only artifacts nobody has requested for that long,
-  longest unused first. `max-age-sstate:180d` and `max-age-downloads:180d`
-  restrict that to one kind. The age is given like `180d`, `26w` or `720h`,
-  or as an ISO 8601 duration like `P180D` or `P6M` (six calendar months).
-  Like every policy, it runs only when space is needed: old artifacts stay
-  as long as there is room.
-- `max-size-downloads:50GiB` evicts the least-recently-used downloads, but
-  only while downloads take up more than that; `max-size-sstate:50GiB` does
-  the same for sstate. The limit can also be a share of `--quota`, like
-  `50%`. It is checked only when space is needed, so while there is room,
-  either kind can grow past it.
+- `lru`: the least-recently-used artifacts.
+- `weighted-lru-sstate`: sstate only; also considers its size and how long it
+  takes to rebuild.
+- `max-age:180d`: only what has been unused for that long.
+- `max-size:50GiB` or `max-size:50%`: only while one kind of artifact takes up
+  more than that.
 
-Repeat the flag, or comma-separate the env var, to chain policies. The first
-one frees as much of the missing space as it can; the next one runs only if
-that wasn't enough. Since `lru` covers everything, a policy listed after it
-would never run. The server refuses to start when the order makes a policy
-pointless, or when there is no `--quota`.
+Add `-sstate` or `-downloads` to `lru`, `max-age` or `max-size` to evict only
+that kind, e.g. `lru-sstate` or `max-age-downloads:180d`. `max-size` requires
+it.
 
-The sstate-only policies never evict downloads: sstate can be rebuilt, but an
-upstream source may disappear, and you may need the exact sources to
-reproduce an old release or for regulatory compliance. Choose what happens
-when downloads fill the quota and there is no sstate left to evict:
-
-- `YOCACHE_EVICT=weighted-lru-sstate` keeps every download and refuses new
-  uploads. Builds carry on, but new artifacts aren't cached, so watch the
-  disk usage.
-- `YOCACHE_EVICT=weighted-lru-sstate,lru` starts evicting the
-  least-recently-used downloads.
-
-An sstate task's archive and its `.siginfo`/`.sig` sidecars are always
-evicted together. Evicting one also updates hash equivalence: tasks that
-used it are moved to an equivalent archive that's still cached (one with the
-same output), or forgotten if there is none — no separate GC pass needed,
-unlike bitbake's own hash-equivalence server.
+Repeat the flag, or comma-separate the env var, to chain policies: the next
+one runs only if the ones before it didn't free enough. The server refuses to
+start if a policy can't work in that order, or if there is no `--quota`. See
+[Eviction policies](../eviction-policies/) for the details and recommended
+combinations.
 
 </td>
 </tr>
