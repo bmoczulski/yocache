@@ -3,11 +3,17 @@
 EXPERIMENTAL, opt-in via YOCACHE_SSTATE_FETCHER = "1".
 
 bitbake's setscene check (sstate_checkhashes) asks the sstate mirror about
-every object with bb.fetch2's Wget.checkstatus(). Per object, that builds a
-fresh ssl.create_default_context() (loading the whole CA bundle, ~3 ms, even
-for plain http://) and a new urllib opener, and most of it runs under the GIL,
-so the check stops scaling at ~4 threads: ~7 s for core-image-minimal's
-~2000 objects against a server that answers each HEAD in ~0.1 ms.
+every object with bb.fetch2's Wget.checkstatus(). Before bitbake 2.20 (Yocto
+6.1, blacksail), that builds a fresh ssl.create_default_context() per object
+(loading the whole CA bundle, ~3 ms, even for plain http://) and a new urllib
+opener, and most of it runs under the GIL, so the check stops scaling at ~4
+threads: ~7 s for core-image-minimal's ~2000 objects against a server that
+answers each HEAD in ~0.1 ms.
+
+bitbake 2.20 caches the SSL context (625b25ad1c11) and reuses HTTPS
+connections (2c236d8bdc51), so there is less to gain there, though it still
+builds an opener per object. It still can't use YOCACHE_CA_BUNDLE, a client
+certificate or user:password in YOCACHE_URL, which this fetcher can.
 
 YocacheSstate is Wget in every respect but one: checkstatus() sends its HEAD
 over a persistent per-thread http.client connection, with one SSL context per
