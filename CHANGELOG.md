@@ -5,6 +5,16 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## Unreleased
 
+### Fixed
+- Uploads work in a deep build directory. When `${TMPDIR}/yocache-upload.sock`
+  was over 107 bytes, which bitbake-setup's nested layout makes easy, the
+  uploader didn't start and the build ran on sharing nothing, with one
+  warning lost among the task lines. Such a path is now reached through
+  `/proc/self/fd`, or failing that by changing into its directory, as
+  bitbake does for its own hash equivalence socket. If neither works, a
+  boxed warning says nothing will be uploaded, and it is repeated when the
+  build ends.
+
 ## v0.2.5 - 2026-12-25
 
 ### Highlights

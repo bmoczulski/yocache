@@ -32,6 +32,7 @@ import time
 import urllib.parse
 
 from . import transport as _transport
+from . import unix_socket
 from .two_phase_put import TwoPhasePut
 
 # Best-effort logging: `bb` exists inside bitbake; fall back to stderr so the
@@ -112,6 +113,9 @@ _lock_warned = threading.Lock()
 # Cooker-side singleton + the lock guarding its lifecycle transitions.
 _uploader = None
 _lock = threading.Lock()
+# Why this build's uploader didn't start, for the end-of-build summary;
+# None when it did (or nothing tried yet).
+_start_error = None
 
 
 class Uploader:
@@ -158,9 +162,7 @@ class Uploader:
         if d:
             os.makedirs(d, exist_ok=True)
 
-        self._lsock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        self._lsock.bind(self.sock_path)
-        self._lsock.listen(64)
+        self._lsock, method = unix_socket.listen(self.sock_path, 64)
         self._lsock.settimeout(1.0)  # so the accept loop can poll _accepting
 
         self._accepting = True
@@ -175,12 +177,23 @@ class Uploader:
             self._workers.append(t)
 
         self.state = RUNNING
+        # Connect once ourselves, the way the worker hooks will: a socket
+        # nobody can reach is as bad as none. The accept loop drops this
+        # empty connection.
+        try:
+            probe, _ = unix_socket.connect(self.sock_path, timeout=5.0)
+            probe.close()
+        except OSError as exc:
+            self.stop(timeout=0)
+            raise OSError(exc.errno, "listening, but cannot connect to it: %s" % exc)
+        via = "" if method == "direct" else " (via %s, the path is %d bytes)" % (
+            method, len(os.fsencode(self.sock_path)))
         skip_note = ""
         if self.skip_types:
             skip_note = ", skipping %s" % "/".join(sorted(self.skip_types))
         auth = self.transport.describe()
-        _note("listening on %s -> %s (%d workers%s%s)" % (
-            self.sock_path, self.base_url, self.threads, skip_note,
+        _note("listening on %s%s -> %s (%d workers%s%s)" % (
+            self.sock_path, via, self.base_url, self.threads, skip_note,
             ", " + auth if auth else ""))
         if self.transport.netrc_error:
             _note(".netrc not used: %s" % self.transport.netrc_error)
@@ -380,8 +393,9 @@ class Uploader:
 
 def start(d):
     """Start the cooker-side uploader for this build. Guards against doubles."""
-    global _uploader
+    global _uploader, _start_error
     with _lock:
+        _start_error = None
         if _uploader is not None:
             if _uploader.state == RUNNING:
                 _note("already running; not starting a second uploader")
@@ -399,6 +413,7 @@ def start(d):
         skip_types = {"sstate" if t == "sstate-cache" else t for t in raw_types}
         verbose = (d.getVar("YOCACHE_UPLOAD_LOG_LEVEL") or "quiet") == "verbose"
         if not sock_path:
+            _start_error = "YOCACHE_UPLOAD_SOCK unset"
             _warn("YOCACHE_UPLOAD_SOCK unset; uploader not started")
             return
 
@@ -408,9 +423,26 @@ def start(d):
                           _transport.from_datastore(d, base_url))
             up.start()
         except Exception as exc:
-            _warn("could not start uploader: %s" % exc)
+            _start_error = str(exc)
+            # Uploads are off for the whole build, and the build itself runs
+            # on as if nothing happened: say so where it can't be missed.
+            _warn("\n".join([
+                "",
+                "*" * 72,
+                "* NOTHING FROM THIS BUILD WILL BE UPLOADED TO %s" % base_url,
+                "* The uploader could not start: %s" % exc,
+                "* The build goes on, still reading from the cache, but it"
+                " shares nothing.",
+                "*" * 72,
+            ]))
             return
         _uploader = up
+
+
+def start_error():
+    """Why this build's uploader didn't start, or None if it did."""
+    with _lock:
+        return _start_error
 
 
 def stop(d):
@@ -483,12 +515,15 @@ def notify(sock_path, kind, path, name, checksums=None, recipe_meta=None):
         payload["recipe_meta"] = recipe_meta
     msg = json.dumps(payload).encode("utf-8")
     try:
-        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        s.settimeout(5.0)
+        s, _ = unix_socket.connect(sock_path, timeout=5.0)
         try:
-            s.connect(sock_path)
             s.sendall(msg + b"\n")
         finally:
             s.close()
     except OSError as exc:
-        _note("notify dropped (%s): %s" % (name, exc))
+        if exc.errno in unix_socket.NOT_LISTENING:
+            _note("notify dropped (%s): %s" % (name, exc))
+        else:
+            # The uploader is listening (it checks it can connect), but this
+            # process can't reach it: this artifact won't be shared.
+            _warn("notify dropped (%s), not uploaded: %s" % (name, exc))

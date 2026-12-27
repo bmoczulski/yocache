@@ -1,4 +1,5 @@
-"""Unit tests for meta-yocache/lib/yocache/unix_socket.py. From the repo root:
+"""Unit tests for meta-yocache/lib/yocache/unix_socket.py and the uploader's
+use of it. From the repo root:
     python3 -m unittest discover -s meta-yocache/tests
 Sockets go in a temporary directory nested deep enough to be over the
 107-byte limit.
@@ -10,12 +11,13 @@ import shutil
 import socket
 import sys
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "lib"))
 
-from yocache import unix_socket  # noqa: E402
+from yocache import unix_socket, uploader  # noqa: E402
 
 
 class DeepDir(unittest.TestCase):
@@ -108,6 +110,39 @@ class TestUnixSocket(DeepDir):
         with self.assertRaises(OSError) as cm:
             unix_socket.connect(self.path, timeout=5)
         self.assertIn(cm.exception.errno, unix_socket.NOT_LISTENING)
+
+
+class TestUploaderLongPath(DeepDir):
+    def make(self):
+        return uploader.Uploader(self.path, "http://127.0.0.1:9", 1,
+                                 skip_types={"all"})
+
+    def test_uploader_receives_a_notify_on_a_long_path(self):
+        up = self.make()
+        up.start()
+        self.addCleanup(up.stop, 5)
+        seen = threading.Event()
+        real_put = up._queue.put
+
+        def put(item):
+            real_put(item)
+            if item is not uploader._SENTINEL and item[2] == "a/b.tar.zst":
+                seen.set()
+        up._queue.put = put
+        uploader.notify(self.path, "sstate", "/nonexistent", "a/b.tar.zst")
+        self.assertTrue(seen.wait(5), "notify never reached the uploader")
+
+    def test_start_fails_loudly_when_no_way_works(self):
+        d = mock.Mock()
+        d.getVar.side_effect = lambda v, *_: {"YOCACHE_UPLOAD_SOCK": self.path,
+                                          "YOCACHE_URL": "http://127.0.0.1:9"}.get(v)
+        with mock.patch.object(unix_socket, "_PROC_FD", os.path.join(self.top, "no-proc")), \
+                mock.patch.object(unix_socket, "_via_chdir",
+                                  side_effect=unix_socket._Unusable(errno.EPERM, "chdir denied")), \
+                mock.patch.object(uploader, "_warn") as warn:
+            uploader.start(d)
+        self.assertIn("NOTHING FROM THIS BUILD WILL BE UPLOADED", warn.call_args[0][0])
+        self.assertIn("chdir denied", uploader.start_error())
 
 
 if __name__ == "__main__":

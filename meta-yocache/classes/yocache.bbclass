@@ -487,7 +487,8 @@ yocache_config_parsed[eventmask] = "bb.event.ConfigParsed"
 # surviving thread — see notes/sstate-upload-hook.md.
 
 # Unix socket the worker hooks send notifies to; the cooker uploader listens here.
-# NOTE: AF_UNIX paths are capped at ~108 bytes — a very deep TMPDIR can overflow.
+# Any length works: a path over the 107-byte unix socket limit is reached
+# through a shorter name for its directory (lib/yocache/unix_socket.py).
 YOCACHE_UPLOAD_SOCK ??= "${TMPDIR}/yocache-upload.sock"
 
 # Per-type upload opt-out: space-separated list of artifact types to skip.
@@ -708,6 +709,16 @@ python yocache_build_lifecycle () {
             yocache_print_build_stats()
         except Exception as exc:
             bb.warn("yocache: could not print build stats summary: %s" % exc)
+        try:
+            # Repeated here, where the build ends, as the warning at its
+            # start is easily lost among thousands of task lines.
+            from yocache import uploader
+            why = uploader.start_error()
+            if why:
+                bb.warn("yocache: nothing from this build was uploaded, the uploader "
+                        "could not start: %s" % why)
+        except Exception as exc:
+            bb.warn("yocache: could not check the uploader: %s" % exc)
 }
 
 addhandler yocache_build_lifecycle
