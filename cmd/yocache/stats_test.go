@@ -96,7 +96,7 @@ func TestStatsHandler(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	req := httptest.NewRequest("GET", "/api/stats", nil)
 	rec := httptest.NewRecorder()
-	statsHandler(inv, hstore, log)(rec, req)
+	statsHandler(inv, hstore, storageLimits{}, log)(rec, req)
 
 	if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
 		t.Errorf("Content-Type = %q, want application/json", ct)
@@ -112,5 +112,61 @@ func TestStatsHandler(t *testing.T) {
 	}
 	if got != want {
 		t.Errorf("stats = %+v, want %+v", got, want)
+	}
+}
+
+func TestStatsHandlerLimits(t *testing.T) {
+	inv, db := newTestInventory(t)
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	limits := storageLimits{QuotaBytes: 1000, SstateMaxBytes: 600}
+	rec := httptest.NewRecorder()
+	statsHandler(inv, &hashEquivStore{db: db}, limits, log)(rec, httptest.NewRequest("GET", "/api/stats", nil))
+
+	var got map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	if got["quota_bytes"] != 1000.0 || got["sstate_max_bytes"] != 600.0 {
+		t.Errorf("quota_bytes, sstate_max_bytes = %v, %v; want 1000, 600", got["quota_bytes"], got["sstate_max_bytes"])
+	}
+	// The dashboard tells "no limit" by the field's absence.
+	if v, ok := got["downloads_max_bytes"]; ok {
+		t.Errorf("downloads_max_bytes = %v, want it left out", v)
+	}
+}
+
+func TestNewStorageLimits(t *testing.T) {
+	policies := func(specs ...string) []*LRUPolicy {
+		var ps []*LRUPolicy
+		for _, spec := range specs {
+			p, err := parseEvictionPolicy(spec, 1000)
+			if err != nil {
+				t.Fatalf("parseEvictionPolicy(%q): %v", spec, err)
+			}
+			ps = append(ps, p)
+		}
+		return ps
+	}
+	cases := []struct {
+		name     string
+		quota    int64
+		policies []*LRUPolicy
+		want     storageLimits
+	}{
+		{"no quota", 0, nil, storageLimits{}},
+		{"quota only", 1000, policies("lru"), storageLimits{QuotaBytes: 1000}},
+		{
+			"both kinds, lowest wins",
+			1000,
+			policies("max-size-downloads:70%", "max-size-sstate:600", "max-size-sstate:50%", "lru"),
+			storageLimits{QuotaBytes: 1000, DownloadsMaxBytes: 700, SstateMaxBytes: 500},
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := newStorageLimits(c.quota, c.policies); got != c.want {
+				t.Errorf("newStorageLimits = %+v, want %+v", got, c.want)
+			}
+		})
 	}
 }

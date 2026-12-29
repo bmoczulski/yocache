@@ -93,6 +93,19 @@ func parseMaxSize(s string, quota int64) (int64, error) {
 	return int64(v), nil
 }
 
+// maxSizeLimits returns each kind's max-size limit, kind → bytes, for the
+// kinds that have one. With several for one kind the lowest is the one that
+// holds, as every policy of the chain may run.
+func maxSizeLimits(policies []*LRUPolicy) map[string]int64 {
+	limits := map[string]int64{}
+	for _, p := range policies {
+		if l, ok := limits[p.kind]; p.maxSize > 0 && (!ok || p.maxSize < l) {
+			limits[p.kind] = p.maxSize
+		}
+	}
+	return limits
+}
+
 // checkEvictionChain refuses policies that can't do what they are there for.
 // A policy runs only when the ones before it couldn't free enough, so after
 // an lru or weighted-lru, which goes on until its kind is empty, nothing of
@@ -108,12 +121,7 @@ func checkEvictionChain(policies []*LRUPolicy, quota int64) error {
 	}
 	// A single limit leaves the other kind unrestricted, so only two of them
 	// can keep part of the quota from being used.
-	limits := map[string]int64{} // kind → lowest max-size
-	for _, p := range policies {
-		if l, ok := limits[p.kind]; p.maxSize > 0 && (!ok || p.maxSize < l) {
-			limits[p.kind] = p.maxSize
-		}
-	}
+	limits := maxSizeLimits(policies)
 	// quota-dl > ss rather than dl+ss < quota, which could overflow.
 	if dl, ss := limits["downloads"], limits["sstate"]; dl > 0 && ss > 0 && quota-dl > ss {
 		errs = append(errs, fmt.Errorf("max-size-downloads and max-size-sstate leave %s of --quota unused: raise one, or remove one",

@@ -235,6 +235,35 @@ type cacheStats struct {
 	HashEquivTaskHashes int64 `json:"hashequiv_taskhashes"`
 	HashEquivUnihashes  int64 `json:"hashequiv_unihashes"`
 	HashEquivOuthashes  int64 `json:"hashequiv_outhashes"`
+
+	// The configured limits, so the dashboard can show how full the store
+	// is, not just how big; each is left out when it isn't set (--quota 0,
+	// no max-size policy for that kind). /metrics has the quota too, but
+	// the dashboard reads nothing else.
+	storageLimits
+}
+
+// storageLimits is what --quota and the max-size-* eviction policies allow,
+// in bytes; 0 = no limit.
+type storageLimits struct {
+	QuotaBytes        int64 `json:"quota_bytes,omitempty"`
+	DownloadsMaxBytes int64 `json:"downloads_max_bytes,omitempty"`
+	SstateMaxBytes    int64 `json:"sstate_max_bytes,omitempty"`
+}
+
+// newStorageLimits collects the limits that apply: a max-size policy's
+// limit holds only with a quota, as without one nothing is ever evicted
+// (checkEvictionChain refuses that setup anyway).
+func newStorageLimits(quota int64, policies []*LRUPolicy) storageLimits {
+	if quota <= 0 {
+		return storageLimits{}
+	}
+	maxSize := maxSizeLimits(policies)
+	return storageLimits{
+		QuotaBytes:        quota,
+		DownloadsMaxBytes: maxSize["downloads"],
+		SstateMaxBytes:    maxSize["sstate"],
+	}
 }
 
 // hashEquivStats is the hash-equivalence store's size, as reported by
@@ -297,8 +326,9 @@ func logStartupStats(log *slog.Logger, inv *blobInventory, hstore *hashEquivStor
 }
 
 // statsHandler serves the same summary as logStartupStats as JSON, computed
-// fresh per request so it stays current between startups.
-func statsHandler(inv *blobInventory, hstore *hashEquivStore, log *slog.Logger) http.HandlerFunc {
+// fresh per request so it stays current between startups, plus the limits
+// (fixed at startup) that the summary is measured against.
+func statsHandler(inv *blobInventory, hstore *hashEquivStore, limits storageLimits, log *slog.Logger) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		s, err := computeCacheStats(inv, hstore)
 		if err != nil {
@@ -306,6 +336,7 @@ func statsHandler(inv *blobInventory, hstore *hashEquivStore, log *slog.Logger) 
 			http.Error(w, "stats unavailable", http.StatusInternalServerError)
 			return
 		}
+		s.storageLimits = limits
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(s); err != nil {
 			log.Error("stats handler: encode failed", "err", err, "remote", r.RemoteAddr)

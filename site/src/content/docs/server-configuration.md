@@ -302,7 +302,10 @@ each upload they try fails with a `405` and a note in the build log.
 `GET /healthz` answers as soon as the server is up, and `GET /api/stats`
 returns a JSON summary of what's in the cache — file counts and sizes for
 downloads and sstate. Handy for scripting and for confirming the cache is
-actually filling up.
+actually filling up. With a `--quota` it also has `quota_bytes`, and with a
+`max-size-downloads` or `max-size-sstate` policy `downloads_max_bytes` or
+`sstate_max_bytes`: the limits those sizes count against, in bytes, each
+left out when it isn't set.
 
 `POST /api/v1/sstate/exists` takes `{"paths": [...]}` (sstate object names,
 as under `/sstate/`; optionally `machine` and `buildname`) and answers

@@ -5,6 +5,12 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## Unreleased
 
+### Added
+- `GET /api/stats` reports the storage limits too: `quota_bytes` with a
+  `--quota`, and `downloads_max_bytes` / `sstate_max_bytes` with a
+  `max-size-downloads` / `max-size-sstate` policy, so scripts can tell how
+  full the cache is without parsing its command line.
+
 ### Fixed
 - Uploads work in a deep build directory. When `${TMPDIR}/yocache-upload.sock`
   was over 107 bytes, which bitbake-setup's nested layout makes easy, the
