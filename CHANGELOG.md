@@ -12,7 +12,8 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   full the cache is without parsing its command line.
 - The dashboard's storage ring shows how full the cache is: with a `--quota`
   the whole ring is the quota, downloads filling it clockwise from the top,
-  sstate the other way round, and the free space in grey between them. A
+  sstate the other way round, and the free space in grey between them,
+  labelled with its size like the other two. A
   `max-size-downloads` or `max-size-sstate` limit is drawn as an arc outside
   the ring over the part that kind may keep, with a mark where it ends.
 

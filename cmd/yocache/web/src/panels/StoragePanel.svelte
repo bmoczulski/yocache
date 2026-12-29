@@ -4,9 +4,9 @@
   import EChart, { type EChartOption } from '../lib/EChart.svelte';
 
   const DOWNLOADS = '#4992ff', SSTATE = '#7cffb2', FREE = '#2b313d';
-  // A little above the middle: the limit arcs reach out past the ring,
-  // toward the legend
-  const CENTER = ['50%', '46%'];
+  // Above the middle: the limit arcs reach out past the ring, and the free
+  // slice's label below them, toward the legend
+  const CENTER = ['50%', '43%'];
 
   type Props = { stats: Stats };
   let { stats }: Props = $props();
@@ -26,7 +26,8 @@
     value,
     itemStyle: { color },
     label: { show: value > 0 },
-    labelLine: { show: value > 0 },
+    // Long enough to clear the limit arcs and ticks round the ring
+    labelLine: { show: value > 0, length: 22 },
   });
 
   // A kind's max-size limit: a thin arc outside the ring over the range that
@@ -83,9 +84,10 @@
         },
         data: [
           slice('downloads', stats.downloads_bytes, DOWNLOADS),
-          // Its size is in the header: no label, so it can't run into the legend
+          // Its label line in the muted text colour: the slice's own grey
+          // vanishes against the background
           ...(quota
-            ? [{ ...slice('free', free, FREE), label: { show: false }, labelLine: { show: false } }]
+            ? [{ ...slice('free', free, FREE), labelLine: { show: free > 0, length: 22, lineStyle: { color: '#8b93a7' } } }]
             : []),
           slice('sstate', stats.sstate_bytes, SSTATE),
         ],
