@@ -343,9 +343,15 @@ ready-made dashboard.
 ## Web dashboard
 
 Point a browser at the server (e.g. `http://yourcache.local:6768/`) to
-see a live dashboard of the same data, plus a pie chart of blob-store
-byte share and the [hash-equivalence request
-statistics](#hash-equivalence-request-statistics). It's a Svelte SPA compiled
+see a live dashboard of the same data, plus a ring chart of the blob
+stores and the [hash-equivalence request
+statistics](#hash-equivalence-request-statistics). Downloads fill the ring
+clockwise from the top and sstate the other way round; with a `--quota`
+the whole ring is the quota and the grey part at the bottom is what's
+free. A `max-size-downloads` or `max-size-sstate` limit shows as a thin arc
+outside the ring, in that kind's colour, over the part it may keep, with a
+mark where it ends; where the two arcs overlap, either kind may use the
+space. It's a Svelte SPA compiled
 into the server binary and available under the `/ui/` path — no separate web
 host needed.
 

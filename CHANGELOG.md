@@ -10,6 +10,11 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `--quota`, and `downloads_max_bytes` / `sstate_max_bytes` with a
   `max-size-downloads` / `max-size-sstate` policy, so scripts can tell how
   full the cache is without parsing its command line.
+- The dashboard's storage ring shows how full the cache is: with a `--quota`
+  the whole ring is the quota, downloads filling it clockwise from the top,
+  sstate the other way round, and the free space in grey between them. A
+  `max-size-downloads` or `max-size-sstate` limit is drawn as an arc outside
+  the ring over the part that kind may keep, with a mark where it ends.
 
 ### Fixed
 - Uploads work in a deep build directory. When `${TMPDIR}/yocache-upload.sock`

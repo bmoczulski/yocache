@@ -12,6 +12,10 @@ export type Stats = {
   hashequiv_taskhashes: number;
   hashequiv_unihashes: number;
   hashequiv_outhashes: number;
+  // Absent without --quota / without a max-size-* policy for that kind
+  quota_bytes?: number;
+  downloads_max_bytes?: number;
+  sstate_max_bytes?: number;
 };
 
 export type VersionInfo = {
