@@ -5,6 +5,8 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## Unreleased
 
+## v0.2.6 - 2026-12-29
+
 ### Added
 - `GET /api/stats` reports the storage limits too: `quota_bytes` with a
   `--quota`, and `downloads_max_bytes` / `sstate_max_bytes` with a
